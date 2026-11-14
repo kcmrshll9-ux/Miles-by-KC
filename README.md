@@ -2,6 +2,9 @@
 
 **Business mileage & trip records**
 
+**Miles by KC is the renamed Uber Miles project.** Development continues in the
+original repository with its existing code and history.
+
 A phone-focused mileage log for independent rideshare drivers. Record a driving
 session, review its business purpose and route, enter vehicle-odometer trips when
 needed, and export a PDF or CSV for your records.
@@ -11,8 +14,15 @@ needed, and export a PDF or CSV for your records.
 Python server or Hermes dependency. Native build and test workflows are included;
 see the [test evidence](docs/MOBILE_TEST_REPORT.md) and
 [release requirements](docs/MOBILE_RELEASE.md) for what is verified and what is
-still needed before public distribution. It is not yet published on Google Play
+still needed before store distribution. It is not yet published on Google Play
 or the App Store.
+
+**Android test download:** [install Miles by KC Test](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases/tag/v0.1.0-test.1)
+on Android 8.0 or newer. This public download page belongs to the same project;
+it hosts the test installer and release information while application source
+remains private. The build is debug-signed for hands-on testing. Export a JSON
+backup before changing builds, and keep independent vehicle records while
+physical-phone GPS, screen-lock and battery checks remain outstanding.
 
 **Existing browser version:** Android can suspend a browser when another app is open
 or the screen is locked. Keep this page visible for this version. A screen wake

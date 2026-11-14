@@ -53,6 +53,10 @@ jobs:
     needs: native-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    env:
+      # This CI-only user home takes precedence over Flutter's generated 8G/4G
+      # project defaults. Local developer and application settings stay intact.
+      GRADLE_USER_HOME: ${{ github.workspace }}/.ci-gradle
     steps:
       - name: Reserve disk for Android builds and emulator
         shell: bash
@@ -71,6 +75,18 @@ jobs:
           java-version: '17'
       - uses: ./.github/actions/flutter-setup
       - run: python3 scripts/prepare_native.py
+      - name: Bound Android build memory on the hosted runner
+        shell: bash
+        run: |
+          free -h
+          mkdir -p "$GRADLE_USER_HOME"
+          cat > "$GRADLE_USER_HOME/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8
+          org.gradle.workers.max=2
+          org.gradle.parallel=false
+          org.gradle.daemon=false
+          kotlin.compiler.execution.strategy=in-process
+          EOF
       - working-directory: mobile
         run: flutter pub get --enforce-lockfile
       - working-directory: mobile
@@ -95,6 +111,14 @@ jobs:
           name: private-android-debug-symbols
           path: mobile/build/private-symbols/android/
           retention-days: 14
+      - name: Build both native test phases before starting the emulator
+        run: python3 scripts/run_native_smoke.py android --prepare-android-apks
+      - name: Release build processes before starting the emulator
+        working-directory: mobile/android
+        run: |
+          ./gradlew --stop
+          free -h
+          df -h /
       - name: Enable the hosted runner's emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -107,9 +131,13 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 2
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 scripts/run_native_smoke.py android
+          # Match the API 36 image's observed 2560MB minimum explicitly.
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2560
+          script: |
+            free -h
+            python3 scripts/run_native_smoke.py android --use-prebuilt-android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

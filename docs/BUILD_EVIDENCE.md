@@ -1,7 +1,10 @@
 # Native build evidence
 
-Recorded November 14, 2026. Build source:
+Recorded November 14, 2026. Miles by KC is the renamed Uber Miles project in this
+same repository. The first build evidence below used source:
 `bd8b9e23363114251ea09cf7ff28ecff3b547336`.
+
+## First completed build run
 
 [Native workflow run 43595716794](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794)
 and [application regression run 43595716631](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716631)
@@ -21,8 +24,81 @@ were inspected after completion.
 
 The workflow was subsequently updated to free unused preinstalled toolchains and
 system images on the disposable Android runner, preserving Java, SDK tools and
-NDKs. A new run must verify that infrastructure change and execute the Android
-native tests. The first run is not described as wholly successful.
+NDKs. The later run below reached a booted emulator after that change. The first
+run is not described as wholly successful.
+
+## Latest Android attempt: infrastructure interruption
+
+[Native workflow run 43602311084](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43602311084),
+[Android job 132469929302](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43602311084/job/132469929302),
+was inspected after it ended with a failure conclusion. Its log establishes:
+
+| UTC time on November 14 | Observed event |
+| --- | --- |
+| 13:58:57–13:59:12 | Disk cleanup increased root-filesystem free space from 13 GB to 28 GB. |
+| 14:12:44 | The API 36 Google APIs x86_64 Pixel 6 emulator reported two cores and increased guest RAM to 2,560 MB. |
+| 14:14:30 | Emulator boot completed. |
+| 14:15:28 | The initial app APK installed successfully; location and notification permission grants followed. |
+| 14:15:30 | The capture phase invoked `flutter drive`. |
+| 14:15:57 | Flutter reported that Gradle `assembleDebug` was running while the emulator was already active. |
+| 14:15:57.649 | The hosted runner reported a shutdown signal. No native capture assertion had begun. |
+
+The disk change allowed emulator installation and boot. Android capture and
+process-recovery assertions remain **unverified in this attempt**. The available
+log contains a runner interruption, without an application exception or a capture
+assertion failure. It does not include the host's total RAM or an OOM-killer
+record, so memory exhaustion is a hypothesis rather than an established cause.
+
+### Bounded CI change prepared after this interruption
+
+The generated Android project allowed an 8 GiB Gradle heap and 4 GiB metaspace.
+The updated [native workflow](../.github/workflows/mobile.yml) sets CI-only
+Gradle user-home properties to a 2 GiB heap, 1 GiB metaspace, 256 MiB code cache,
+two workers, no parallel project execution, and no persistent Gradle daemon.
+Kotlin compilation runs in that Gradle process. The generated application project
+and local developer configuration are unchanged. User-home properties take
+precedence over project defaults according to the
+[Gradle configuration documentation](https://docs.gradle.org/current/userguide/build_environment.html);
+the execution setting follows the
+[Kotlin Gradle plugin documentation](https://kotlinlang.org/docs/gradle-compilation-and-caches.html#defining-kotlin-compiler-execution-strategy).
+
+The [native smoke orchestrator](../scripts/run_native_smoke.py) now builds two
+separate Android x86_64 debug integration APKs **before** starting the emulator.
+Each contains its own `capture` or `recover` phase and the same compiled session
+token derived from `GITHUB_RUN_ID`. Their manifest and SHA-256 hashes are checked
+before device access; an incomplete pair, changed file, or different workflow
+session is refused. The public app APK is copied and uploaded before these test
+builds overwrite Flutter's standard debug-output path.
+
+The emulator explicitly requests two cores and 2,560 MB of guest RAM. Gradle
+processes are stopped before it launches. Each phase uses
+`flutter drive --use-application-binary` with `--no-pub` and
+`--keep-app-running`, avoiding the integration rebuild beside the emulator.
+The existing real location injection, capture assertions, explicit force-stop,
+and recovery assertions remain in place. The same debug package is updated with
+`adb install -t -r`, preserving its data in the normal update path.
+
+These controls were checked against the pinned Flutter revision
+`c197ca5199e9ee5661e865596c9c07294dfab51c`:
+[drive command](https://github.com/flutter/flutter/blob/c197ca5199e9ee5661e865596c9c07294dfab51c/packages/flutter_tools/lib/src/commands/drive.dart),
+[driver service](https://github.com/flutter/flutter/blob/c197ca5199e9ee5661e865596c9c07294dfab51c/packages/flutter_tools/lib/src/drive/drive_service.dart),
+and [Android launcher](https://github.com/flutter/flutter/blob/c197ca5199e9ee5661e865596c9c07294dfab51c/packages/flutter_tools/lib/src/android/android_device.dart).
+Flutter can retry a failed APK update by uninstalling; the recovery test still
+requires the original persisted native state and cannot treat an emptied store
+as successful recovery.
+
+**Local verification of this change:** six host-orchestration tests passed with
+mocked build/driver processes. They check the two compiled phase/session commands,
+artifact validation, incomplete-build refusal, force-stop ordering, preservation
+flags, unchanged iOS phase selection, and refusal to write success evidence when
+no locations were injected. Python syntax, workflow YAML, shell syntax, resource
+settings, and build-before-emulator ordering were checked. The complete local
+Python regression command also passed **46/46 tests**, including the six new
+orchestration checks (`python -m unittest discover -s tests -p 'test_*.py' -v`).
+No emulator was run,
+no real APK was compiled by these tests, and no new CI run was triggered for this
+patch. The next CI run must verify the resource settings and both actual Android
+native phases.
 
 ## Retained review artifacts
 
