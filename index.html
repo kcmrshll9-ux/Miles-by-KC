@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<title>Uber Miles</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/static/icon.svg" alt="" width="22" height="22"> Uber Miles <span id="gpsdot" class="dot grey"></span></div>
+  <div id="gpsmsg" class="gpsmsg"></div>
+</header>
+<main>
+  <section class="shiftbox">
+    <button id="shiftbtn" class="bigbtn start">Start Uber shift</button>
+    <div id="shiftinfo" class="shiftinfo hidden"></div>
+  </section>
+
+  <section id="gapbox" class="card hidden">
+    <h2>Unmeasured drive gaps</h2>
+    <div id="gaplist"></div>
+    <div class="hint">Detected when the tab froze while the phone was moving (GPS re-sent a cached fix).
+    Miles are estimated from device speed — <b>Record</b> the ones that were real Uber drives, <b>✕</b> the rest.</div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><b id="stToday">0.00</b><span>Today (mi)</span></div>
+    <div class="stat"><b id="stMonth">0.00</b><span>This month (mi)</span></div>
+    <div class="stat"><b id="stOdo">0.00</b><span>Phone odometer (mi)</span></div>
+  </section>
+
+  <section class="card">
+    <label class="toggle"><input type="checkbox" id="autoDetect"> Auto-start shifts when driving</label>
+    <div class="hint">Auto-start approximates an Uber session: opens when you sustain ~7&nbsp;mph+, closes after ~4&nbsp;min idle. Manual Start/Stop always wins. Re-label anything that isn't Uber.</div>
+  </section>
+
+  <section class="card">
+    <h2>Trips</h2>
+    <div id="trips"></div>
+    <details class="manual">
+      <summary>+ Add trip manually (car odometer)</summary>
+      <div class="mform">
+        <input id="mDate" type="date">
+        <input id="mStart" type="number" step="0.1" placeholder="Start odometer (mi)">
+        <input id="mEnd" type="number" step="0.1" placeholder="End odometer (mi)">
+        <select id="mLabel"><option>Uber</option><option>Personal</option><option>Other</option></select>
+        <input id="mNotes" placeholder="Purpose / notes">
+        <button id="mAdd" class="smallbtn">Add</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>PDF export — IRS-style mileage log</h2>
+    <div class="exportrow">
+      <select id="monthSel"></select>
+      <button id="pdfBtn" class="smallbtn">Generate PDF</button>
+    </div>
+    <div id="pdfout"></div>
+    <div class="hint">PDFs land in <code>mileage/pdfs/</code> in the shared workspace (visible from the phone's Files app and LAN).</div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <div class="srow"><label>Driver name</label><input id="setDriver" placeholder="For the PDF header"></div>
+    <div class="srow"><label>Vehicle</label><input id="setVehicle" placeholder="e.g. 2019 Toyota Camry"></div>
+    <div class="srow"><label>IRS rate ($/mi)</label><input id="setRate" type="number" step="0.01"></div>
+    <div class="hint">By default the PDF applies the official IRS business rate for each trip's date
+    (2026: 72.5¢ Jan–Jun, 76¢ Jul–Dec). Editing the rate above overrides it for all trips.</div>
+  </section>
+
+  <footer>Keep this app (or Chrome) open while driving so GPS keeps recording. Add it to your home screen for best results.</footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

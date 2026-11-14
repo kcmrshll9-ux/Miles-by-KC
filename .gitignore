@@ -1,0 +1,24 @@
+# runtime / personal data — never commit
+mileage.db
+mileage.db.bak*
+backups/
+pdfs/
+server.log
+server.pid
+capability.json
+__pycache__/
+*.bak-*
+
+# Keep future local exports, credentials, and runtime state private.
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+*.zip
+*.pdf
+.venv/
+venv/
