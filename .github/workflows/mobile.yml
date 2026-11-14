@@ -54,6 +54,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
+      - name: Reserve disk for Android builds and emulator
+        shell: bash
+        run: |
+          # Disposable hosted runner only; preserve Java, SDK tools and NDKs.
+          # The emulator action reinstalls its one required system image below.
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/system-images /opt/ghc /usr/local/.ghcup /usr/local/swift /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
