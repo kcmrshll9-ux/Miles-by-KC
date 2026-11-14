@@ -1,0 +1,109 @@
+# Miles by KC — phone app
+
+An Android and iPhone mileage journal built with Flutter. The app records an
+explicitly started shift through native location services and saves captured
+records on the phone before the interface processes them. It does not need the
+Python server, Hermes, a web browser, an account, or a paid contribution.
+
+## Daily use
+
+1. While parked, open **Track** and read the location explanation. Allow precise
+   location when you want to record a shift. Manual entries work without GPS.
+2. Tap **Start shift**. Android shows an ongoing recording notification; iPhone
+   shows the operating system's background-location indicator when applicable.
+3. End the shift in the app (or the Android notification). Check any interruption
+   warning. After a forced stop or restart, recording requires an explicit resume.
+4. In **Trips**, enter the classification, business purpose, places and vehicle.
+   Check the mileage against your records and mark the completed trip reviewed.
+5. In **Reports**, choose a date range and share a PDF or CSV. Export a JSON
+   backup before changing phones. Import merges valid records and reports
+   conflicts; it does not silently replace existing trips.
+
+Automatic trip detection is not included in this native release. GPS distance
+is separate from a physical vehicle odometer. Missing location intervals are
+flagged and are never filled using guessed miles. Only completed, reviewed
+business records enter business totals. Deduction figures are estimates, not
+tax savings or a guarantee that an expense qualifies.
+
+## Supported build targets
+
+| Target | Configuration | What the review build provides |
+| --- | --- | --- |
+| Android | Android 8.0+; target API 36 | Installable debug APK with separate `.dev` application ID; unsigned release AAB |
+| iPhone/iPad | iOS 15+ | Simulator app and unsigned device app; a real device distribution requires Apple signing |
+
+The production identifier is `com.kcmrshll9.milesbykc`. The Android test app uses
+`com.kcmrshll9.milesbykc.dev` to keep test records separate. Test data does not
+automatically become production data: use a backup you have reviewed.
+
+## Build and test
+
+Use the pinned Flutter **3.47.9** SDK (Dart 3.13.7). The exact official SDK commit
+is checked by `.github/actions/flutter-setup/action.yml`. Dependencies are
+locked in `pubspec.lock`. Android builds need Java 17 and the Android SDK; iPhone
+builds need macOS and Xcode. From the repository root:
+
+```bash
+python3 scripts/prepare_native.py
+cd mobile
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test --coverage
+flutter build apk --debug --dart-define=MILEAGE_SUPPORT_ENABLED=false
+flutter build appbundle --release --obfuscate --split-debug-info=build/private-symbols/android --dart-define=MILEAGE_SUPPORT_ENABLED=false
+```
+
+On macOS:
+
+```bash
+flutter build ios --simulator --debug --no-codesign --dart-define=MILEAGE_SUPPORT_ENABLED=false
+flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/private-symbols/ios --dart-define=MILEAGE_SUPPORT_ENABLED=false
+```
+
+The GitHub **Native phone builds** workflow performs these checks and attaches
+artifacts to the workflow run. Artifacts expire after 14 days; preserve any
+release and its matching private symbol files securely. Unsigned builds are not
+ready for store upload or installation on an ordinary iPhone.
+
+`platform/android/` and `platform/ios/` contain the canonical handwritten native
+files. Run `prepare_native.py` after editing these overlays. The checked-in
+`android/` and `ios/` projects also include the generated platform scaffold,
+build settings and icon assets. Do not regenerate them without reviewing changes.
+
+## Records, backups and privacy
+
+Records are stored in app-private SQLite files. There are no advertising,
+analytics, geocoding, account or cloud-sync services in this native app. Location
+is captured only for a session the user starts. Exports use the operating
+system's share/file picker; the destination you choose may upload that copy.
+Uninstalling or clearing the app can delete its records. Keep deliberate backups.
+
+Native JSON backups include precise location records and trip history. Treat
+them as private files. Import uses bounded validation and merge semantics;
+review conflicting records instead of importing the same journey twice under
+different IDs. See [migration from the Python app](MIGRATION.md),
+[native privacy policy draft](../docs/MOBILE_PRIVACY.md), and the
+[native recorder contract](platform/README.md).
+
+This version supports full JSON archives up to 100 MiB and 500,000 captured
+records, with additional record-type limits documented in the test report.
+Export and import enforce the same bounds. Large GPS histories can reach these
+limits; the app then refuses the unsupported full archive instead of presenting
+an unrestorable backup as successful. Bulk/streaming archives are not implemented.
+PDF/CSV reports remain available but do not replace the full capture history.
+
+## Optional support
+
+The verified support profile is [Buy Me a Coffee](https://buymeacoffee.com/run4ourfun).
+No features are gated by payment. Store builds hide this external link pending
+the final store-policy review. A direct-distribution build may enable it with
+both `--dart-define=DISTRIBUTION=direct` and
+`--dart-define=MILEAGE_SUPPORT_ENABLED=true`.
+
+## Release status
+
+This is a review build. Automated test results, actual native build outcomes,
+and uncompleted physical-device acceptance checks are recorded separately in
+[MOBILE_TEST_REPORT.md](../docs/MOBILE_TEST_REPORT.md). Store enrollment,
+signing, public privacy/support URLs and any required closed testing remain
+release gates; see [MOBILE_RELEASE.md](../docs/MOBILE_RELEASE.md).

@@ -1,5 +1,12 @@
 # Android release plan
 
+> Historical Python/PWA assessment. Native Android and iPhone implementation is
+> now in [`mobile/`](../mobile/README.md). For current build evidence, release
+> gates and owner-dependent store steps, use [MOBILE_RELEASE.md](MOBILE_RELEASE.md)
+> and [MOBILE_TEST_REPORT.md](MOBILE_TEST_REPORT.md). The original assessment below
+> records why a native recorder was needed; its "today" statements describe the
+> earlier browser version.
+
 Reviewed against official documentation on **November 14, 2026**. This is a
 release plan, not a claim that the items below are implemented or verified.
 

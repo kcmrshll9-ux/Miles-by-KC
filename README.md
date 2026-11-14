@@ -6,15 +6,21 @@ A phone-focused mileage log for independent rideshare drivers. Record a driving
 session, review its business purpose and route, enter vehicle-odometer trips when
 needed, and export a PDF or CSV for your records.
 
-**Current platform:** a Python server on your phone plus an installable browser
-app (PWA). It runs through your existing Hermes environment. This repository is
-not yet a standalone Android APK or Google Play release.
+**Phone app:** the new [Android and iPhone app](mobile/README.md) lives in
+`mobile/`. It uses on-device SQLite and native location recording, with no
+Python server or Hermes dependency. Native build and test workflows are included;
+see the [test evidence](docs/MOBILE_TEST_REPORT.md) and
+[release requirements](docs/MOBILE_RELEASE.md) for what is verified and what is
+still needed before public distribution. It is not yet published on Google Play
+or the App Store.
 
-**Tracking limitation:** Android can suspend a browser when another app is open
+**Existing browser version:** Android can suspend a browser when another app is open
 or the screen is locked. Keep this page visible for this version. A screen wake
 lock helps while visible but does not provide native background GPS. Review gaps
 against vehicle records before relying on a trip. See the
-[Android release plan](docs/ANDROID_RELEASE.md).
+[Android release plan](docs/ANDROID_RELEASE.md). The instructions below retain
+support for this existing Python/PWA version. Native phone setup, backups and
+installation are documented separately in [mobile/README.md](mobile/README.md).
 
 ## What is improved
 
@@ -42,7 +48,7 @@ These changes improve records; they do not certify a deduction or prove actual
 road distance. [Tax record guidance and remaining work](docs/TAX_RECORDS.md)
 explains the distinction.
 
-## Run on your phone
+## Run the existing browser version
 
 Requires Python 3.10 or newer with SQLite, and a modern Android browser.
 
@@ -187,8 +193,9 @@ dismisses a review flag.
 Miles by KC is an independent project and is not affiliated with Uber or the IRS.
 The owner selected this public name; it has not received comprehensive trademark
 clearance. Review the final name, icon and store listing before public release.
-No open-source license has been selected. Choose a license deliberately before
-public distribution.
+The original project source is proprietary; see [COPYRIGHT.md](COPYRIGHT.md).
+Third-party dependencies keep their own licenses. A private repository and
+copyright notice do not make distributed binaries impossible to reverse engineer.
 
 [☕ Buy Me a Coffee](https://buymeacoffee.com/run4ourfun) — optional support for
 development; all current app features remain available.
