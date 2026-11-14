@@ -1,21 +1,26 @@
-// Uber Miles service worker: network-first for the UI shell (always fresh),
-// never caches API/PDF traffic. Enables Chrome "Install app".
-const SHELL = ['/', '/static/app.js', '/static/style.css', '/static/icon.svg',
-  '/manifest.json', '/static/icons/icon-192.png', '/static/icons/icon-512.png',
-  '/static/icons/icon-maskable-512.png'];
-
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open('uber-miles-v1').then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+// Cache only this app's public static shell. Private records, backups, reports,
+// all POST requests, and external support pages never enter this cache.
+const CACHE = 'uber-miles-shell-v2';
+const SHELL = ['/', '/index.html', '/static/app.js', '/static/mileage-core.js',
+  '/static/style.css', '/static/icon.svg', '/manifest.json', '/privacy.html',
+  '/static/icons/icon-192.png', '/static/icons/icon-512.png', '/static/icons/icon-maskable-512.png'];
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
+  // No skipWaiting: do not replace the page's worker in the middle of a shift.
 });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/pdfs/')) return;
-  e.respondWith(
-    fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open('uber-miles-v1').then(c => c.put(e.request, copy));
-      return res;
-    }).catch(() => caches.match(e.request))
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key =>
+    key.startsWith('uber-miles-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin ||
+      url.search || !SHELL.includes(url.pathname)) return;
+  event.respondWith(fetch(event.request).then(response => {
+    if (response.ok && response.type === 'basic') {
+      const copy = response.clone();
+      event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)));
+    }
+    return response;
+  }).catch(async () => (await caches.match(event.request)) || new Response('The local server is offline. Reopen Hermes to restart it.', {status:503, headers:{'Content-Type':'text/plain'}})));
 });
