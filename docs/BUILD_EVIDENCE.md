@@ -4,6 +4,30 @@ Recorded November 14, 2026. Miles by KC is the renamed Uber Miles project in thi
 same repository. The first build evidence below used source:
 `bd8b9e23363114251ea09cf7ff28ecff3b547336`.
 
+## Completed baseline after the CI fixes
+
+[Native workflow run 43604905039](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43604905039)
+and [regression run 43604905046](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43604905046)
+both completed successfully at revision
+`ff4e5eec789045420d0f86a9f1875854d93217ef`.
+
+- 65 Flutter tests and analysis passed; 46 Python and 14 JavaScript tests passed.
+- Android APK/unsigned AAB and iOS simulator/unsigned device builds succeeded.
+- Android API 36 native capture passed at 14:44:49 UTC; recovery after an
+  explicit force-stop passed at 14:45:28 UTC.
+- iPhone 17 Pro simulator capture passed at 14:33:41 UTC and recovery passed
+  at 14:34:23 UTC.
+
+The older failures below document the investigation; they are superseded by
+that successful run. These are synthetic emulator/simulator results, not
+physical-road, battery, system-share-sheet or locked-screen acceptance.
+
+The subsequent 0.1.1 change fixes the public APK's disabled support configuration
+and moves **Buy Me a Coffee** to the top of Settings. Its installer, source
+revision, checksum and exact verification results belong in its public release
+notes and the PR; the baseline results above must not be represented as a run
+of that changed UI.
+
 ## First completed build run
 
 [Native workflow run 43595716794](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794)
@@ -27,7 +51,7 @@ system images on the disposable Android runner, preserving Java, SDK tools and
 NDKs. The later run below reached a booted emulator after that change. The first
 run is not described as wholly successful.
 
-## Latest Android attempt: infrastructure interruption
+## Second Android attempt: infrastructure interruption
 
 [Native workflow run 43602311084](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43602311084),
 [Android job 132469929302](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43602311084/job/132469929302),
@@ -95,10 +119,9 @@ no locations were injected. Python syntax, workflow YAML, shell syntax, resource
 settings, and build-before-emulator ordering were checked. The complete local
 Python regression command also passed **46/46 tests**, including the six new
 orchestration checks (`python -m unittest discover -s tests -p 'test_*.py' -v`).
-No emulator was run,
-no real APK was compiled by these tests, and no new CI run was triggered for this
-patch. The next CI run must verify the resource settings and both actual Android
-native phases.
+Those local checks did not run an emulator or compile a real APK. The subsequent
+successful workflow recorded above verified the resource settings and both
+actual Android native phases.
 
 ## Retained review artifacts
 

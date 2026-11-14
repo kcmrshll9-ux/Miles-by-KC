@@ -65,6 +65,7 @@ class FakeMileageController extends MileageController {
   String? exportFailure;
   String? saveFailure;
   String? importFailure;
+  String? supportFailure;
   int permissionRequests = 0;
   int starts = 0;
   int resumes = 0;
@@ -297,6 +298,7 @@ class FakeMileageController extends MileageController {
   @override
   Future<void> openSupport() async {
     supportOpens++;
+    if (supportFailure != null) throw StateError(supportFailure!);
   }
 
   @override

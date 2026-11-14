@@ -75,6 +75,59 @@ void main() {
   );
 
   testWidgets(
+    'direct download shows Buy Me a Coffee immediately in Settings and opens it',
+    (tester) async {
+      final controller = FakeMileageController()..directSupport = true;
+      await openApp(tester, controller);
+      expect(controller.supportOpens, 0);
+      await tab(tester, 'Settings');
+      final button = find.byKey(const Key('support-button'));
+      expect(button.hitTestable(), findsOneWidget);
+      expect(find.text('Buy Me a Coffee'), findsOneWidget);
+      expect(
+        tester.getRect(button).bottom,
+        lessThan(tester.getRect(find.byType(NavigationBar)).top),
+        reason: 'The complete button is visible without scrolling on a phone.',
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(controller.supportOpens, 1);
+      expect(controller.starts, 0);
+      expect(controller.permissionRequests, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'support remains usable on small phones with large text and reports browser failure',
+    (tester) async {
+      final controller = FakeMileageController()
+        ..directSupport = true
+        ..supportFailure =
+            'Could not open Buy Me a Coffee. Please check your browser.';
+      await openApp(
+        tester,
+        controller,
+        size: const Size(320, 740),
+        textScale: 2,
+      );
+      await tab(tester, 'Settings');
+      final button = find.byKey(const Key('support-button'));
+      await reveal(tester, button);
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(controller.supportOpens, 1);
+      expect(
+        find.text('Could not open Buy Me a Coffee. Please check your browser.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'location denial keeps shift stopped and offers permission recovery',
     (tester) async {
       final controller = FakeMileageController()

@@ -164,6 +164,45 @@ class _SettingsPageState extends State<SettingsPage> {
           'Settings',
           'Your vehicle. Your records. Your choice.',
         ),
+        if (widget.controller.supportEnabled)
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Support Miles by KC',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Optional support for KC’s work. Tipping doesn’t unlock app features.',
+                  style: TextStyle(color: appMuted, height: 1.5),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  key: const Key('support-button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: appAmber,
+                    foregroundColor: const Color(0xFF382807),
+                  ),
+                  onPressed: () async {
+                    try {
+                      await widget.controller.openSupport();
+                    } catch (error) {
+                      if (context.mounted) {
+                        showMessage(context, friendlyError(error));
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.coffee_outlined),
+                  label: const Text(
+                    'Buy Me a Coffee',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ),
         SurfaceCard(
           child: Form(
             key: _form,
@@ -297,7 +336,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'Miles by KC',
-                  applicationVersion: '0.1.0',
+                  applicationVersion: '0.1.1',
                 ),
                 icon: const Icon(Icons.description_outlined),
                 label: const Text('Open-source licenses'),
@@ -305,46 +344,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        if (widget.controller.supportEnabled)
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.coffee_outlined, color: appAmber, size: 36),
-                const SizedBox(height: 14),
-                Text(
-                  'Built for the miles ahead.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Support KC’s work if this app helps you. Always optional. No features are unlocked by tipping.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: appMuted, height: 1.5),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  key: const Key('support-button'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: appAmber,
-                    foregroundColor: const Color(0xFF382807),
-                  ),
-                  onPressed: () async {
-                    try {
-                      await widget.controller.openSupport();
-                    } catch (error) {
-                      if (context.mounted) {
-                        showMessage(context, friendlyError(error));
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.open_in_new),
-                  label: const Text('Buy me a coffee'),
-                ),
-              ],
-            ),
-          ),
         const NoticeCard(
           title: 'Miles by KC',
           message:

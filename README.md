@@ -17,12 +17,14 @@ see the [test evidence](docs/MOBILE_TEST_REPORT.md) and
 still needed before store distribution. It is not yet published on Google Play
 or the App Store.
 
-**Android test download:** [install Miles by KC Test](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases/tag/v0.1.0-test.1)
+**Android test download:** [install Miles by KC Test](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases)
 on Android 8.0 or newer. This public download page belongs to the same project;
 it hosts the test installer and release information while application source
 remains private. The build is debug-signed for hands-on testing. Export a JSON
 backup before changing builds, and keep independent vehicle records while
 physical-phone GPS, screen-lock and battery checks remain outstanding.
+The 0.1.1 direct-download build includes **Buy Me a Coffee** near the top of
+**Settings**; the first 0.1.0 test APK had that button disabled.
 
 **Existing browser version:** Android can suspend a browser when another app is open
 or the screen is locked. Keep this page visible for this version. A screen wake

@@ -47,6 +47,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final boundaryKey = GlobalKey();
     final controller = FakeMileageController()
+      ..directSupport = true
       ..records = [
         sampleTrip(id: 'sample-reviewed', miles: 84.2),
         sampleTrip(
@@ -144,6 +145,23 @@ void main() {
       reason: 'The complete End control must fit above the bottom navigation',
     );
     await capture('06-track-320px-text200-synthetic');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('support-button'))),
+      alignment: .8,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('support-button')).hitTestable(),
+      findsOneWidget,
+    );
+    await capture('07-support-320px-text200-synthetic');
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

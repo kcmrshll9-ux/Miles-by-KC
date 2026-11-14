@@ -49,15 +49,16 @@ cd mobile
 flutter pub get --enforce-lockfile
 flutter analyze
 flutter test --coverage
-flutter build apk --debug --dart-define=MILEAGE_SUPPORT_ENABLED=false
-flutter build appbundle --release --obfuscate --split-debug-info=build/private-symbols/android --dart-define=MILEAGE_SUPPORT_ENABLED=false
+flutter test test/ui/support_link_test.dart --dart-define=DISTRIBUTION=direct --dart-define=MILEAGE_SUPPORT_ENABLED=true --dart-define=EXPECT_SUPPORT_ENABLED=true
+flutter build apk --debug --dart-define=DISTRIBUTION=direct --dart-define=MILEAGE_SUPPORT_ENABLED=true
+flutter build appbundle --release --obfuscate --split-debug-info=build/private-symbols/android --dart-define=DISTRIBUTION=store --dart-define=MILEAGE_SUPPORT_ENABLED=false
 ```
 
 On macOS:
 
 ```bash
-flutter build ios --simulator --debug --no-codesign --dart-define=MILEAGE_SUPPORT_ENABLED=false
-flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/private-symbols/ios --dart-define=MILEAGE_SUPPORT_ENABLED=false
+flutter build ios --simulator --debug --no-codesign --dart-define=DISTRIBUTION=store --dart-define=MILEAGE_SUPPORT_ENABLED=false
+flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/private-symbols/ios --dart-define=DISTRIBUTION=store --dart-define=MILEAGE_SUPPORT_ENABLED=false
 ```
 
 The GitHub **Native phone builds** workflow performs these checks and attaches
@@ -94,11 +95,23 @@ PDF/CSV reports remain available but do not replace the full capture history.
 
 ## Optional support
 
-The verified support profile is [Buy Me a Coffee](https://buymeacoffee.com/run4ourfun).
-No features are gated by payment. Store builds hide this external link pending
-the final store-policy review. A direct-distribution build may enable it with
-both `--dart-define=DISTRIBUTION=direct` and
-`--dart-define=MILEAGE_SUPPORT_ENABLED=true`.
+The public Android test build shows **Buy Me a Coffee** near the top of
+**Settings**. It opens [KC's support page](https://buymeacoffee.com/run4ourfun)
+in the phone's browser without sending trip information. No features are gated
+by payment.
+
+The direct-download APK explicitly enables both
+`--dart-define=DISTRIBUTION=direct` and
+`--dart-define=MILEAGE_SUPPORT_ENABLED=true`. CI tests the real controller's
+external link with those same flags. Store bundles keep the external link hidden
+pending the final store-policy review.
+
+The first public 0.1.0 test installer accidentally used the disabled store
+configuration. Install 0.1.1 or later to see the button. These early test APKs
+use disposable CI debug signing keys, so Android may require removing an older
+test build before installing a new one. **Export a full JSON backup from Reports
+and save it outside the app before uninstalling**; uninstalling erases local
+records. Import that backup after installation. Production signing is separate.
 
 ## Release status
 
