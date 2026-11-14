@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phone-local mileage journal. Run with python3 server.py; open localhost:8531.
+"""Miles by KC: a phone-local mileage journal. Run python3 server.py; open localhost:8531.
 
 GPS samples are evidence of movement, not proof of business purpose. Completed
 trips must be classified and reviewed before they enter business totals.
@@ -427,7 +427,7 @@ def geocode(lat, lon):
         url = ("https://nominatim.openstreetmap.org/reverse?lat=%.5f&lon=%.5f"
                "&format=jsonv2&zoom=14&addressdetails=1" % (lat, lon))
         req = urllib.request.Request(
-            url, headers={"User-Agent": "UberMilesTracker/1.0 (personal mileage log)"})
+            url, headers={"User-Agent": "MilesByKC/2.0 (personal mileage journal)"})
         with urllib.request.urlopen(req, timeout=8) as res:
             j = json.loads(res.read().decode("utf-8"))
         time.sleep(1.1)  # Nominatim usage policy: max 1 req/s
@@ -594,21 +594,21 @@ def make_pdf(path, report):
     # Embed portable fonts rather than relying on each phone/PDF viewer's
     # substitute for the PDF base fonts. ReportLab distributes these fonts.
     with PDF_FONT_LOCK:
-        if "UberMilesSans" not in pdfmetrics.getRegisteredFontNames():
+        if "MilesByKCSans" not in pdfmetrics.getRegisteredFontNames():
             font_dir = os.path.join(os.path.dirname(reportlab.__file__),"fonts")
-            for name,file in (("UberMilesSans","Vera.ttf"),("UberMilesSansBold","VeraBd.ttf"),
-                              ("UberMilesSansItalic","VeraIt.ttf"),("UberMilesSansBoldItalic","VeraBI.ttf")):
+            for name,file in (("MilesByKCSans","Vera.ttf"),("MilesByKCSansBold","VeraBd.ttf"),
+                              ("MilesByKCSansItalic","VeraIt.ttf"),("MilesByKCSansBoldItalic","VeraBI.ttf")):
                 pdfmetrics.registerFont(TTFont(name,os.path.join(font_dir,file)))
-            pdfmetrics.registerFontFamily("UberMilesSans",normal="UberMilesSans",bold="UberMilesSansBold",
-                                          italic="UberMilesSansItalic",boldItalic="UberMilesSansBoldItalic")
+            pdfmetrics.registerFontFamily("MilesByKCSans",normal="MilesByKCSans",bold="MilesByKCSansBold",
+                                          italic="MilesByKCSansItalic",boldItalic="MilesByKCSansBoldItalic")
     styles = getSampleStyleSheet()
     for name in styles.byName:
-        styles[name].fontName = "UberMilesSansBold" if name.startswith("Heading") or name == "Title" else "UberMilesSans"
+        styles[name].fontName = "MilesByKCSansBold" if name.startswith("Heading") or name == "Title" else "MilesByKCSans"
     cell = ParagraphStyle("cell", parent=styles["Normal"], fontSize=7.5, leading=9)
     note = ParagraphStyle("note", parent=cell, textColor=colors.HexColor("#444444"))
     def para(value, style=cell):
         return Paragraph(escape(str(value or "")).replace("\n", "<br/>"), style)
-    story = [Paragraph("Uber Miles - Mileage journal", styles["Title"]),
+    story = [Paragraph("Miles by KC - Mileage journal", styles["Title"]),
              para("Driver: %s | Vehicle: %s | Period: %s to %s" %
                   (report["driver"] or "Not supplied", report["vehicle"] or "See trip rows", report["from"], report["to"])),
              para("Timezone: %s | Rate: %s | Generated: %s UTC" %
@@ -648,7 +648,8 @@ def make_pdf(path, report):
         "Trips crossing a tax year or mileage-rate change must be replaced with separately verified records for each date; "
         "the app cannot allocate unmeasured distance across that boundary. "
         "This journal does not determine deductibility or certify tax compliance." % (report["review_count"],report["unresolved_gap_count"]), note)]
-    SimpleDocTemplate(path, pagesize=landscape(letter), leftMargin=.5*inch, rightMargin=.5*inch,
+    SimpleDocTemplate(path, title="Miles by KC - Mileage journal", author="Miles by KC",
+                      pagesize=landscape(letter), leftMargin=.5*inch, rightMargin=.5*inch,
                       topMargin=.5*inch, bottomMargin=.5*inch).build(story)
 
 
@@ -794,7 +795,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._backup()
         if path in ("/api/export/csv", "/api/export/pdf"):
             report = report_data(qs)
-            stem = "Uber-Mileage-%s-to-%s" % (report["from"], report["to"])
+            stem = "Miles-by-KC-Mileage-%s-to-%s" % (report["from"], report["to"])
             if path.endswith("csv"):
                 return self._send(200, report_csv(report), "text/csv; charset=utf-8", 'attachment; filename="'+stem+'.csv"')
             name = stem+"-"+uuid.uuid4().hex[:8]+".pdf"
@@ -862,7 +863,7 @@ class Handler(BaseHTTPRequestHandler):
                 source.backup(target)
             with open(destination,"rb") as fh:
                 body = fh.read()
-        name = "Uber-Miles-backup-"+dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")+".db"
+        name = "Miles-by-KC-backup-"+dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")+".db"
         self._send(200,body,"application/vnd.sqlite3",'attachment; filename="'+name+'"')
 
     def _post(self):
@@ -1119,7 +1120,7 @@ def main():
         except OSError:
             print("Optional phone Downloads credentials could not be saved",flush=True)
     server = ThreadingHTTPServer((HOST,PORT),Handler)
-    print("Uber Miles on http://localhost:%d (this device only)" % server.server_port,flush=True)
+    print("Miles by KC on http://localhost:%d (this device only)" % server.server_port,flush=True)
     try:
         server.serve_forever()
     finally:

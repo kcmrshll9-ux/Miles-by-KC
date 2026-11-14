@@ -1,4 +1,4 @@
-# Data handling in the current app
+# Miles by KC: data handling
 
 This describes the current local Python/PWA implementation. It is a technical
 disclosure, not a published Google Play privacy policy. A Play release still

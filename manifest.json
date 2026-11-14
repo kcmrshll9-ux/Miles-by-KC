@@ -1,7 +1,7 @@
 {
-  "name": "Uber Miles",
-  "short_name": "Uber Miles",
-  "description": "A local mileage log with trip review, PDF and CSV reports, and backups.",
+  "name": "Miles by KC",
+  "short_name": "Miles by KC",
+  "description": "Business mileage & trip records. Local trip review, PDF and CSV reports, and backups.",
   "id": "/",
   "scope": "/",
   "start_url": "/",

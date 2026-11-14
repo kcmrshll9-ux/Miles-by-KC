@@ -5,7 +5,7 @@ release plan, not a claim that the items below are implemented or verified.
 
 ## What runs today
 
-Uber Miles is a browser/PWA client backed by a Python server. Running that server
+Miles by KC is a browser/PWA client backed by a Python server. Running that server
 through Hermes or another environment on a phone does not make the project a
 native Android application. This repository does not currently provide a native
 APK or Android App Bundle (AAB).
@@ -66,9 +66,13 @@ service type. See [Android location permissions][location] and
   exports, retention, deletion and a privacy contact. Audit dependencies and
   complete Data safety based on actual behavior; local storage alone does not
   establish that no data leaves the device. [User Data][privacy]; [Data safety][data]
-- Review the public name, icon and listing for possible implied affiliation with
-  Uber. Choose branding deliberately before release; this document does not rename
-  the project or grant trademark rights. [Impersonation policy][branding]
+- Use the selected public name **Miles by KC** and subtitle **Business mileage &
+  trip records** consistently in the store listing, screenshots and privacy
+  policy. The app interface, installation label and exports use this name.
+  Conduct a comprehensive name-clearance search before public release and review
+  the icon and listing for implied third-party affiliation. The owner's name
+  selection and a preliminary web search do not establish trademark clearance.
+  [Impersonation policy][branding]; [USPTO search guidance][clearance]
 - For a personal developer account created after November 13, 2023, check the
   required closed test: at least 12 testers opted in continuously for 14 days
   before applying for production access. [Testing requirements][testing]
@@ -118,6 +122,7 @@ for these native device checks.
 [privacy]: https://support.google.com/googleplay/android-developer/answer/10144311
 [data]: https://support.google.com/googleplay/android-developer/answer/10787469?hl=en
 [branding]: https://support.google.com/googleplay/android-developer/answer/9888374?hl=en
+[clearance]: https://www.uspto.gov/trademarks/search/federal-trademark-searching
 [testing]: https://support.google.com/googleplay/android-developer/answer/14151465
 [payments]: https://support.google.com/googleplay/android-developer/answer/10281818?hl=en
 [coffee]: https://help.buymeacoffee.com/en/articles/8105744-how-to-calculate-charges-on-your-payment

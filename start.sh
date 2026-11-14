@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the local phone server with the Python on PATH (or MILEAGE_PYTHON).
+# Start Miles by KC with the Python on PATH (or MILEAGE_PYTHON).
 set -eu
 cd -- "$(dirname -- "$0")"
 
@@ -28,7 +28,7 @@ PY
 }
 
 if healthy; then
-  echo "Uber Miles is already running at http://localhost:$PORT"
+  echo "Miles by KC is already running at http://localhost:$PORT"
   exit 0
 fi
 umask 077
@@ -37,11 +37,11 @@ SERVER_PID=$!
 printf '%s\n' "$SERVER_PID" >server.pid
 for attempt in 1 2 3 4 5; do
   if healthy; then
-    echo "Uber Miles is running at http://localhost:$PORT (pid $SERVER_PID)"
+    echo "Miles by KC is running at http://localhost:$PORT (pid $SERVER_PID)"
     exit 0
   fi
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
   sleep 1
 done
-echo "Could not start Uber Miles. See server.log; the port may already be in use." >&2
+echo "Could not start Miles by KC. See server.log; the port may already be in use." >&2
 exit 1

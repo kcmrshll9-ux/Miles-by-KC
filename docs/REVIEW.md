@@ -32,6 +32,7 @@ development milestone.
 | Medium | Tax-rate override was easy to set but difficult to undo, and historical trip edits had no audit. | Automatic/manual rate selection, reset to official dated rates, manual date correction, correction history and recoverable deletion with Undo last deletion. |
 | Medium | Phone startup depended on a hard-coded interpreter path, and the service worker could cache more than its public shell. | Portable startup with configuration, explicit health identity, versioned static-only cache and an integration check that every cached asset exists. |
 | Requested | No creator support action. | Settings button and GitHub funding link use `https://buymeacoffee.com/run4ourfun`, verified in the owner's SunRise funding configuration. No third-party widget or payment reward. Visibility can be disabled for a later Play build. |
+| Requested | The original public name could suggest affiliation with Uber. | The owner selected **Miles by KC**, with **Business mileage & trip records** as the subtitle. Updated public app/install labels, report titles, download filenames, privacy notice and documentation. Existing data and recorder identifiers remain compatible. Final branding still needs a comprehensive clearance review before public release. |
 
 ## Migration and operation
 
@@ -64,6 +65,10 @@ server database backup. Export and back up after pending captures have synced.
   to keep complete dates readable. A long-note regression verifies page splitting.
 - A second review independently reproduced timezone, rate-boundary, GPS-gap and
   zero-correction issues before verifying their fixes.
+- After the name change, all 33 Python and 14 Node checks passed again. A new
+  synthetic report retained 12.50 reviewed business miles, its PDF title and
+  metadata used Miles by KC, and PDF/CSV/backup downloads used the new name.
+  The rendered PDF was inspected; the server health identity remained compatible.
 
 ### Verification limits
 

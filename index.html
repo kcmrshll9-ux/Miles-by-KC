@@ -10,13 +10,13 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-  <title>Uber Miles — Your mileage log</title>
+  <title>Miles by KC — Business mileage &amp; trip records</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="app-header">
-    <a class="brand" href="#track" aria-label="Uber Miles home"><img src="/static/icon.svg" alt="" width="32" height="32"><span>Uber Miles<small>YOUR MILEAGE LOG</small></span></a>
+    <a class="brand" href="#track" aria-label="Miles by KC home"><img src="/static/icon.svg" alt="" width="32" height="32"><span>Miles by KC<small>Business mileage &amp; trip records</small></span></a>
     <span id="connectionBadge" class="status-pill"><span class="dot"></span><span id="connectionText">Connecting</span></span>
   </header>
   <main id="main" tabindex="-1">
@@ -26,7 +26,7 @@
       <section class="drive-card" aria-label="Current trip">
         <div class="drive-top"><span id="driveStatus" class="eyebrow">NO ACTIVE SHIFT</span><span id="driveTimer" class="muted">Start before you drive</span></div>
         <div class="distance"><strong id="activeMiles">0.00</strong><span>miles this shift</span></div>
-        <button id="shiftbtn" type="button" class="button primary drive-button" disabled><span id="shiftIcon" aria-hidden="true">▶</span><span id="shiftLabel">Start Uber shift</span></button>
+        <button id="shiftbtn" type="button" class="button primary drive-button" disabled><span id="shiftIcon" aria-hidden="true">▶</span><span id="shiftLabel">Start shift</span></button>
         <p class="drive-caption" id="shiftCaption">Tap before you drive. Review after you park.</p>
         <button id="resumeGps" type="button" class="button secondary full" hidden>Resume GPS on this phone</button>
       </section>
@@ -67,8 +67,8 @@
       <div class="page-heading"><p class="eyebrow">MAKE IT YOURS</p><h1 id="settingsTitle">Settings</h1><p class="muted">Your vehicle, your records, your choice.</p></div>
       <form id="settingsForm" class="card"><h2>Driver &amp; vehicle</h2><label>Driver name<input id="setDriver" type="text" maxlength="120" autocomplete="name" placeholder="Name on your reports"></label><label>Vehicle<input id="setVehicle" type="text" maxlength="120" placeholder="e.g. 2019 Toyota Camry · plate 123ABC"></label><label>Record time zone<select id="setTimezone"></select></label><p class="hint">Used for trip dates and report boundaries, including daylight saving time.</p><h2 class="subheading">Deduction estimate</h2><label>Rate method<select id="setRateMode"><option value="auto">Official rate for each trip date</option><option value="manual">Use a custom rate for all trips</option></select></label><label id="manualRateLabel" hidden>Custom rate ($ per mile)<input id="setRate" type="number" inputmode="decimal" min="0" max="10" step="0.001"></label><p id="rateHelp" class="hint"></p><h2 class="subheading">Location privacy</h2><label class="switch-row" for="setGeocode"><span><strong>Look up approximate place names</strong><small>Optional reverse geocoding</small></span><input id="setGeocode" type="checkbox" role="switch"></label><p class="hint">When enabled, report generation may send trip endpoint coordinates to OpenStreetMap’s Nominatim service. Leave off to enter place names yourself without sending coordinates.</p><p id="settingsError" class="field-error" role="alert" hidden></p><button id="saveSettings" type="submit" class="button primary full">Save settings</button></form>
       <section class="card"><h2>Buffered GPS fixes</h2><p id="queueDetail" class="muted">No fixes waiting to sync.</p><button id="exportQueue" type="button" class="button secondary full">Download buffered fixes</button><p class="hint">If a fix cannot be accepted, it stays here for review. Downloading does not add miles to your log.</p></section>
-      <section id="supportCard" class="card support-card" hidden><span class="support-cup" aria-hidden="true">☕</span><h2>Built for the miles ahead.</h2><p class="muted">If Uber Miles helps you, you can support KC’s work. Always optional. No features are unlocked by tipping.</p><a id="supportButton" class="button coffee full" target="_blank" rel="noopener noreferrer">Buy me a coffee <span aria-hidden="true">↗</span></a><p class="hint">Opens Buy Me a Coffee in your browser.</p></section>
-      <section class="card"><h2>About Uber Miles</h2><p class="muted">A personal mileage log that runs locally through Hermes. This version is a browser app; reliable screen-off tracking needs a native Android service.</p><p class="hint">Independent software. Not affiliated with Uber or the IRS. Classify trips based on their actual purpose.</p><a class="text-link" href="/privacy.html">Privacy &amp; data handling</a></section>
+      <section id="supportCard" class="card support-card" hidden><span class="support-cup" aria-hidden="true">☕</span><h2>Built for the miles ahead.</h2><p class="muted">If Miles by KC helps you, you can support KC’s work. Always optional. No features are unlocked by tipping.</p><a id="supportButton" class="button coffee full" target="_blank" rel="noopener noreferrer">Buy me a coffee <span aria-hidden="true">↗</span></a><p class="hint">Opens Buy Me a Coffee in your browser.</p></section>
+      <section class="card"><h2>About Miles by KC</h2><p class="muted">A personal mileage log that runs locally through Hermes. This version is a browser app; reliable screen-off tracking needs a native Android service.</p><p class="hint">Independent software. Not affiliated with Uber or the IRS. Classify trips based on their actual purpose.</p><a class="text-link" href="/privacy.html">Privacy &amp; data handling</a></section>
     </section>
   </main>
   <nav class="bottom-nav" aria-label="Main navigation">
@@ -77,7 +77,7 @@
     <button type="button" data-panel="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/></svg><span>Reports</span></button>
     <button type="button" data-panel="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg><span>Settings</span></button>
   </nav>
-  <dialog id="locationDialog" aria-labelledby="locationTitle"><h2 id="locationTitle">Allow mileage tracking?</h2><p>Uber Miles records precise location, time, accuracy, and speed while tracking. Fixes are stored in this browser and the local mileage database.</p><p>Keep this page visible. Android may stop browser GPS when the screen is locked or another app is open.</p><p class="hint">Place-name lookup is off unless you enable it in Settings. Start and stop tracking while parked.</p><div class="dialog-actions"><button id="cancelLocation" type="button" class="button secondary">Not now</button><button id="allowLocation" type="button" class="button primary">Allow tracking</button></div></dialog>
+  <dialog id="locationDialog" aria-labelledby="locationTitle"><h2 id="locationTitle">Allow mileage tracking?</h2><p>Miles by KC records precise location, time, accuracy, and speed while tracking. Fixes are stored in this browser and the local mileage database.</p><p>Keep this page visible. Android may stop browser GPS when the screen is locked or another app is open.</p><p class="hint">Place-name lookup is off unless you enable it in Settings. Start and stop tracking while parked.</p><div class="dialog-actions"><button id="cancelLocation" type="button" class="button secondary">Not now</button><button id="allowLocation" type="button" class="button primary">Allow tracking</button></div></dialog>
   <noscript><p class="callout">JavaScript is required to record mileage and use this app.</p></noscript>
   <script src="/static/mileage-core.js" defer></script>
   <script src="/static/app.js" defer></script>

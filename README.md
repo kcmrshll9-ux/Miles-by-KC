@@ -1,4 +1,6 @@
-# Uber Miles
+# Miles by KC
+
+**Business mileage & trip records**
 
 A phone-focused mileage log for independent rideshare drivers. Record a driving
 session, review its business purpose and route, enter vehicle-odometer trips when
@@ -112,6 +114,18 @@ This is an intentional change, not a missing-data migration.
 If the browser still shows the previous interface, reload after the new server
 starts. Do not clear browser site data while captured points are still queued.
 
+### Updating to the new name
+
+The app is now called **Miles by KC**. Upgrade in the existing project directory
+and keep the same database path and `localhost` port so the app can continue to
+find saved trips and pending browser captures. Finish the active shift and sync
+pending captures before closing the old app tabs and reopening the updated app.
+
+The GitHub repository and setup folder retain the `uber-miles` name. Internal
+storage, recorder coordination and backup-format identifiers also retain their
+original names for compatibility. The public name change does not require a new
+database or clearing browser site data.
+
 ## Backups and restoring
 
 Use **Reports → Download backup** to obtain a consistent SQLite snapshot. It
@@ -170,7 +184,9 @@ dismisses a review flag.
 [Review findings](docs/REVIEW.md) · [Android release plan](docs/ANDROID_RELEASE.md) ·
 [Tax records](docs/TAX_RECORDS.md) · [Original import notes](IMPORT_NOTES.md)
 
-Uber Miles is an independent project and is not affiliated with Uber.
+Miles by KC is an independent project and is not affiliated with Uber or the IRS.
+The owner selected this public name; it has not received comprehensive trademark
+clearance. Review the final name, icon and store listing before public release.
 No open-source license has been selected. Choose a license deliberately before
 public distribution.
 

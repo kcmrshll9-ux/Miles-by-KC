@@ -1,4 +1,4 @@
-/* Uber Miles: foreground browser GPS, durable fixes, explicit trip review. */
+/* Miles by KC: foreground browser GPS, durable fixes, explicit trip review. */
 'use strict';
 const $ = selector => document.querySelector(selector);
 const Core = window.MileageCore;
@@ -85,7 +85,7 @@ function downloadBlob(blob, filename) {
 $('#exportQueue').onclick = () => {
   try {
     const snapshot = queue ? queue.snapshot() : {fixes:[]}; snapshot.in_memory_only = emergencyPoints;
-    downloadBlob(new Blob([JSON.stringify(snapshot, null, 2)], {type:'application/json'}), 'Uber-Miles-buffered-fixes-' + today() + '.json');
+    downloadBlob(new Blob([JSON.stringify(snapshot, null, 2)], {type:'application/json'}), 'Miles-by-KC-buffered-fixes-' + today() + '.json');
     notify('Download requested. Check your browser’s Downloads; the original fixes remain saved.');
   } catch (error) { notify('Could not read the buffered fixes: ' + error.message, true); }
 };
@@ -177,10 +177,10 @@ function render() {
   $('#autoDetect').disabled = !connected || shiftBusy;
   const active = state?.active;
   $('#trackTitle').textContent = active ? 'Your shift is open.' : 'Ready when you are.';
-  $('#driveStatus').textContent = active ? (active.auto ? 'DETECTED DRIVE · REVIEW LATER' : 'UBER SHIFT OPEN') : 'NO ACTIVE SHIFT';
+  $('#driveStatus').textContent = active ? (active.auto ? 'DETECTED DRIVE · REVIEW LATER' : 'SHIFT OPEN') : 'NO ACTIVE SHIFT';
   $('#driveTimer').textContent = active ? Math.max(0, Math.floor((Date.now() / 1000 - active.start_ts) / 60)) + ' min elapsed' : 'Start before you drive';
   $('#activeMiles').textContent = miles(active?.miles || 0);
-  $('#shiftLabel').textContent = shiftBusy ? 'Saving…' : active ? 'End shift & review' : 'Start Uber shift';
+  $('#shiftLabel').textContent = shiftBusy ? 'Saving…' : active ? 'End shift & review' : 'Start shift';
   $('#shiftIcon').textContent = active ? '■' : '▶';
   $('#shiftbtn').className = 'button drive-button ' + (active ? 'stop' : 'primary');
   $('#shiftCaption').textContent = active ? 'Distance is provisional until you review the trip.' : 'Tap before you drive. Review after you park.';
@@ -352,12 +352,12 @@ $('#pdfBtn').onclick=async()=>{
 };
 $('#csvBtn').onclick=async()=>{
   const output=$('#reportOutput');$('#csvBtn').disabled=true;
-  try{const query=reportQuery();const response=await fetch('/api/export/csv?'+query,{cache:'no-store'});if(!response.ok){let data={};try{data=await response.json();}catch(_){}throw new Error(data.error||'CSV download failed.');}downloadBlob(await response.blob(),`Uber-Mileage-${$('#reportFrom').value}-to-${$('#reportTo').value}.csv`);output.textContent='CSV download requested. Check your browser’s Downloads.';}
+  try{const query=reportQuery();const response=await fetch('/api/export/csv?'+query,{cache:'no-store'});if(!response.ok){let data={};try{data=await response.json();}catch(_){}throw new Error(data.error||'CSV download failed.');}downloadBlob(await response.blob(),`Miles-by-KC-Mileage-${$('#reportFrom').value}-to-${$('#reportTo').value}.csv`);output.textContent='CSV download requested. Check your browser’s Downloads.';}
   catch(error){output.textContent=error.message;}finally{$('#csvBtn').disabled=false;}
 };
 $('#backupBtn').onclick=async event=>{
   event.preventDefault();const button=$('#backupBtn');button.setAttribute('aria-disabled','true');
-  try{const response=await fetch('/api/backup',{cache:'no-store'});if(!response.ok)throw new Error('The local server could not create a backup.');downloadBlob(await response.blob(),'Uber-Miles-backup-'+today()+'.db');$('#backupStatus').textContent='Backup download requested. Check the saved file in Downloads.';}
+  try{const response=await fetch('/api/backup',{cache:'no-store'});if(!response.ok)throw new Error('The local server could not create a backup.');downloadBlob(await response.blob(),'Miles-by-KC-backup-'+today()+'.db');$('#backupStatus').textContent='Backup download requested. Check the saved file in Downloads.';}
   catch(error){$('#backupStatus').textContent=error.message;}finally{button.removeAttribute('aria-disabled');}
 };
 

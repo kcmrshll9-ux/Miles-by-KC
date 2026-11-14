@@ -1,6 +1,7 @@
 // Cache only this app's public static shell. Private records, backups, reports,
 // all POST requests, and external support pages never enter this cache.
-const CACHE = 'uber-miles-shell-v2';
+// Keep the compatibility namespace while advancing the public-brand shell.
+const CACHE = 'uber-miles-shell-v3';
 const SHELL = ['/', '/index.html', '/static/app.js', '/static/mileage-core.js',
   '/static/style.css', '/static/icon.svg', '/manifest.json', '/privacy.html',
   '/static/icons/icon-192.png', '/static/icons/icon-512.png', '/static/icons/icon-maskable-512.png'];

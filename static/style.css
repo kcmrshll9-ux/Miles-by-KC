@@ -4,3 +4,4 @@
 @media(max-width:359px){main{padding-left:14px;padding-right:14px}.app-header{padding-left:14px;padding-right:14px}.card{padding:16px}.drive-card{padding:18px}.drive-top{flex-wrap:wrap}.form-grid{gap:0 8px}.stat{padding:13px}.stat strong{font-size:25px}.button{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 #undoDelete{margin-top:10px;color:var(--yellow)}
+.app-header{flex-wrap:wrap}.brand{min-width:0;flex:1 1 180px}.brand img{flex:none}.brand>span{min-width:0}.brand small{max-width:210px;font-size:11px;letter-spacing:.015em;line-height:1.35;white-space:normal}.status-pill{flex:0 0 auto;align-self:center}
