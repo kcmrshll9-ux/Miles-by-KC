@@ -10,12 +10,14 @@ the emulator do not compete for the hosted runner's memory.
 from __future__ import annotations
 
 import argparse
+from collections import deque
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
@@ -24,6 +26,8 @@ MOBILE = ROOT / "mobile"
 PHASES = ("capture", "recover")
 ANDROID_APKS = MOBILE / "build/native-smoke"
 ANDROID_PACKAGE = "com.kcmrshll9.milesbykc.dev"
+INJECTION_HISTORY_LIMIT = 256
+INJECTION_OUTPUT_LIMIT = 2048
 
 
 def run(*command: str, timeout: int = 600, capture: bool = False):
@@ -113,6 +117,91 @@ def drive_command(device: str, phase: str, session: str, binary: Path | None = N
     return command + phase_defines(phase, session)
 
 
+def recorded_command(command: list[str], *, timeout: int = 10,
+                     output_limit: int = INJECTION_OUTPUT_LIMIT) -> dict:
+    """Retain bounded diagnostic output, including partial timeout responses."""
+    started = time.monotonic()
+    record = {"command": command, "started_at_ms": int(time.time() * 1000),
+              "returncode": None, "timed_out": False}
+    stdout = stderr = ""
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=timeout, text=True)
+        record["returncode"] = result.returncode
+        stdout, stderr = result.stdout, result.stderr
+    except subprocess.TimeoutExpired as error:
+        record["timed_out"] = True
+        stdout, stderr = error.stdout, error.stderr
+    except OSError as error:
+        record["error"] = str(error)[:output_limit]
+    record["finished_at_ms"] = int(time.time() * 1000)
+    record["duration_ms"] = round((time.monotonic() - started) * 1000)
+    for key, value in (("stdout", stdout), ("stderr", stderr)):
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", errors="replace")
+        value = value or ""
+        record[key] = value[:output_limit]
+        record[key + "_truncated"] = len(value) > output_limit
+    return record
+
+
+class InjectionJournal:
+    """Console acceptance is transport evidence, never proof of a native fix."""
+
+    def __init__(self, platform: str, device: str):
+        self.platform, self.device = platform, device
+        self.entries = deque(maxlen=INJECTION_HISTORY_LIMIT)
+        self.attempts = self.process_successes = self.accepted = self.timeouts = 0
+        self.lock = threading.Lock()
+
+    def inject(self, index: int) -> bool:
+        # Public San Francisco coordinates, synthetic movement only.
+        latitude = 37.7749 + (index % 200) * 0.00001
+        command = (["adb", "-s", self.device, "emu", "geo", "fix", "-122.4194", f"{latitude:.6f}"]
+                   if self.platform == "android" else
+                   ["xcrun", "simctl", "location", self.device, "set", f"{latitude:.6f},-122.4194"])
+        record = recorded_command(command)
+        process_ok = record["returncode"] == 0 and not record["timed_out"]
+        accepted = process_ok
+        if self.platform == "android":
+            # adb emu can return zero even when its console response is KO.
+            # Require the command's OK response; an empty/unknown response is
+            # not verified acceptance. This still does not prove OS delivery.
+            lines = [line.strip() for line in (record["stdout"] + "\n" + record["stderr"]).splitlines()]
+            accepted = process_ok and "OK" in lines and not any(line.startswith("KO") for line in lines)
+            accepted = accepted and not record["stdout_truncated"] and not record["stderr_truncated"]
+        record.update({"index": index, "process_returned_zero": process_ok,
+                       "command_accepted": accepted})
+        with self.lock:
+            self.attempts += 1
+            self.process_successes += int(process_ok)
+            self.accepted += int(accepted)
+            self.timeouts += int(record["timed_out"])
+            self.entries.append(record)
+        if index == 0 or not accepted:
+            print("Synthetic location command: " + json.dumps(record), flush=True)
+        return accepted
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return {"attempts": self.attempts, "processes_returned_zero": self.process_successes,
+                    "commands_accepted": self.accepted, "timeouts": self.timeouts,
+                    "entry_limit": INJECTION_HISTORY_LIMIT, "output_character_limit": INJECTION_OUTPUT_LIMIT,
+                    "entries_omitted": self.attempts - len(self.entries), "entries": list(self.entries),
+                    "delivery_note": "Command acceptance does not establish a native location callback or durable capture; only the native phase assertions test those."}
+
+
+def android_failure_diagnostics(device: str) -> dict:
+    """Read-only diagnostics from the already validated disposable emulator."""
+    commands = {
+        "guest_clock": ["shell", "date", "-u", "+%Y-%m-%dT%H:%M:%SZ"],
+        "location_providers": ["shell", "dumpsys", "location"],
+        "recording_service": ["shell", "dumpsys", "activity", "services", ANDROID_PACKAGE],
+        "recent_logcat": ["logcat", "-d", "-t", "200"],
+    }
+    return {name: recorded_command(["adb", "-s", device, *arguments], timeout=8, output_limit=32768)
+            for name, arguments in commands.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=("android", "ios"))
@@ -162,33 +251,36 @@ def main():
         run("xcrun", "simctl", "privacy", device, "grant", "location", package)
 
     stop = threading.Event()
-    injected = []
+    journal = InjectionJournal(args.platform, device)
 
     def locations():
-        index = 0
+        index = 1
         while not stop.is_set():
-            # Public San Francisco coordinates, synthetic movement only.
-            latitude = 37.7749 + (index % 200) * 0.00001
-            if args.platform == "android":
-                command = ["adb", "-s", device, "emu", "geo", "fix", "-122.4194", f"{latitude:.6f}"]
-            else:
-                command = ["xcrun", "simctl", "location", device, "set", f"{latitude:.6f},-122.4194"]
-            try:
-                result = subprocess.run(command, capture_output=True, timeout=10)
-                if result.returncode == 0:
-                    injected.append(index)
-            except subprocess.TimeoutExpired:
-                pass
+            journal.inject(index)
             index += 1
             stop.wait(2)
 
-    worker = threading.Thread(target=locations, daemon=True)
-    worker.start()
     evidence = MOBILE / "test-output"
     evidence.mkdir(exist_ok=True)
+    success_path = evidence / f"{args.platform}-native-smoke.json"
+    success_path.unlink(missing_ok=True)
+    failure_path = evidence / f"{args.platform}-native-failure-diagnostics.json"
+    failure_path.unlink(missing_ok=True)
+    worker = None
+    phases_passed = []
+    failure = None
     try:
+        # One explicit readiness check, not a retry of the native assertions.
+        # Requiring console acceptance avoids launching a test with a known
+        # broken injector; the native 50-second fresh-fix checks remain intact.
+        if not journal.inject(0):
+            raise RuntimeError("No verified simulator location command acceptance. "
+                               "See the native-injection diagnostic artifact; no native phase was started.")
+        worker = threading.Thread(target=locations, daemon=True)
+        worker.start()
         for phase in PHASES:
             run(*drive_command(device, phase, session, binaries.get(phase)), timeout=900)
+            phases_passed.append(phase)
             if phase == "capture":
                 # Explicit process death, with native SQLite and permissions retained.
                 if args.platform == "android":
@@ -197,16 +289,33 @@ def main():
                     # flutter drive may already have terminated the app.
                     subprocess.run(["xcrun", "simctl", "terminate", device, package],
                                    capture_output=True, timeout=30, check=False)
-        if not injected:
-            raise RuntimeError("No simulator locations were injected; the native test is not valid.")
-        (evidence / f"{args.platform}-native-smoke.json").write_text(json.dumps({
+        success_path.write_text(json.dumps({
             "platform": args.platform, "device": device, "session": session,
-            "phases_passed": ["capture", "recover"], "synthetic_location_updates": len(injected),
+            "phases_passed": phases_passed,
+            "synthetic_location_commands_accepted": journal.snapshot()["commands_accepted"],
             "physical_device": False,
         }, indent=2) + "\n")
+    except BaseException as error:
+        failure = {"type": type(error).__name__, "message": str(error)[:4096]}
+        raise
     finally:
         stop.set()
-        worker.join(timeout=12)
+        if worker is not None:
+            worker.join(timeout=12)
+        # Keep command timing/output even when flutter drive fails. Diagnostic
+        # collection must never replace the original failed driver exception.
+        try:
+            (evidence / f"{args.platform}-native-injection.json").write_text(json.dumps({
+                "schema_version": 1, "platform": args.platform, "device": device,
+                "session": session, "physical_device": False, "phases_passed": phases_passed,
+                "failure": failure, **journal.snapshot(),
+            }, indent=2) + "\n")
+            if failure is not None and args.platform == "android":
+                failure_path.write_text(json.dumps(android_failure_diagnostics(device), indent=2) + "\n")
+        except Exception as diagnostic_error:
+            if failure is None:
+                raise
+            print(f"Could not retain all native failure diagnostics: {diagnostic_error}", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

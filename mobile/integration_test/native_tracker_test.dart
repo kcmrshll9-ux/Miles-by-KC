@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -156,7 +157,10 @@ Future<List<TrackerRecord>> _capture(
       );
       // The host now terminates the process. A successful first phase must not
       // stop or acknowledge this evidence before the second process opens it.
-      final pending = await _ownedRecords(tracker, {session, interruptedSession});
+      final pending = await _ownedRecords(tracker, {
+        session,
+        interruptedSession,
+      });
       preserveRunningSession = true;
       return pending;
     }
@@ -247,14 +251,22 @@ Future<TrackerRecord> _waitForFix(
   String session, {
   required int after,
 }) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 50));
+  final waitStartedAt = DateTime.now();
+  final deadline = waitStartedAt.add(const Duration(seconds: 50));
+  final elapsed = Stopwatch()..start();
+  List<TrackerRecord> lastRows = const [];
+  TrackerStatus? lastStatus;
+  int? lastPollAtMs;
   while (DateTime.now().isBefore(deadline)) {
     final rows = await _ownedRecords(tracker, {session});
+    lastRows = rows;
     final fresh = rows
         .where((row) => row.isFix && row.timestampMs >= after)
         .toList();
     if (fresh.isNotEmpty) return fresh.last;
     final status = await tracker.status();
+    lastStatus = status;
+    lastPollAtMs = DateTime.now().millisecondsSinceEpoch;
     expect(
       status.running,
       isTrue,
@@ -263,9 +275,130 @@ Future<TrackerRecord> _waitForFix(
     );
     await Future<void>.delayed(const Duration(milliseconds: 500));
   }
-  throw TimeoutException(
-    'No native GPS fix arrived. Feed simulator/emulator location during both phases.',
+  elapsed.stop();
+  final deviceNowMs = DateTime.now().millisecondsSinceEpoch;
+  final diagnostics = jsonEncode(
+    _fixTimeoutContext(
+      session: session,
+      after: after,
+      waitStartedAtMs: waitStartedAt.millisecondsSinceEpoch,
+      deviceNowMs: deviceNowMs,
+      monotonicElapsedMs: elapsed.elapsedMilliseconds,
+      lastPollAtMs: lastPollAtMs,
+      lastStatus: lastStatus,
+      rows: lastRows,
+    ),
   );
+  throw TimeoutException(
+    'No native GPS fix arrived. Feed simulator/emulator location during both phases. '
+    'Native fix timeout context: $diagnostics',
+  );
+}
+
+// Failure evidence only: this never requests, changes, acknowledges, or invents
+// a location. Keep the original timestamps and cap samples/strings in CI logs.
+Map<String, Object?> _fixTimeoutContext({
+  required String session,
+  required int after,
+  required int waitStartedAtMs,
+  required int deviceNowMs,
+  required int monotonicElapsedMs,
+  required int? lastPollAtMs,
+  required TrackerStatus? lastStatus,
+  required List<TrackerRecord> rows,
+}) {
+  final types = <String, int>{};
+  final events = <String, int>{};
+  var otherEventCount = 0;
+  int? earliestStamp;
+  int? latestStamp;
+  int? latestFixStamp;
+  var freshFixCount = 0;
+  for (final row in rows) {
+    types.update(row.type, (count) => count + 1, ifAbsent: () => 1);
+    if (row.isEvent) {
+      final event = _diagnosticText(row.event, 64) ?? '(missing)';
+      if (events.containsKey(event) || events.length < 8) {
+        events.update(event, (count) => count + 1, ifAbsent: () => 1);
+      } else {
+        otherEventCount++;
+      }
+    }
+    if (earliestStamp == null || row.timestampMs < earliestStamp) {
+      earliestStamp = row.timestampMs;
+    }
+    if (latestStamp == null || row.timestampMs > latestStamp) {
+      latestStamp = row.timestampMs;
+    }
+    if (row.isFix) {
+      if (latestFixStamp == null || row.timestampMs > latestFixStamp) {
+        latestFixStamp = row.timestampMs;
+      }
+      if (row.timestampMs >= after) freshFixCount++;
+    }
+  }
+  final sampleStart = rows.length > 8 ? rows.length - 8 : 0;
+  return {
+    'schemaVersion': 1,
+    'sessionId': session,
+    'timeoutSeconds': 50,
+    'expectedAfterMs': after,
+    'deviceNowMs': deviceNowMs,
+    'expectedCutoffAgeMs': deviceNowMs - after,
+    'waitStartedAtMs': waitStartedAtMs,
+    'wallElapsedMs': deviceNowMs - waitStartedAtMs,
+    'monotonicElapsedMs': monotonicElapsedMs,
+    'lastPollAtMs': lastPollAtMs,
+    'lastNativeStatus': lastStatus == null
+        ? null
+        : {
+            'platform': lastStatus.platform,
+            'permission': lastStatus.permission,
+            'precise': lastStatus.precise,
+            'locationEnabled': lastStatus.locationEnabled,
+            'notificationsEnabled': lastStatus.notificationsEnabled,
+            'running': lastStatus.running,
+            'sessionId': lastStatus.sessionId,
+            'lastFixTimestampMs': lastStatus.lastFixTimestampMs,
+            'lastAccuracyMeters': lastStatus.lastAccuracyMeters,
+            'lastSpeedMetersPerSecond': lastStatus.lastSpeedMetersPerSecond,
+            'pendingCount': lastStatus.pendingCount,
+            'supportsBackground': lastStatus.supportsBackground,
+            'requiresExplicitResume': lastStatus.requiresExplicitResume,
+            'interruptionReason': _diagnosticText(
+              lastStatus.interruptionReason,
+              240,
+            ),
+          },
+    'ownedRecords': {
+      'count': rows.length,
+      'typeCounts': types,
+      'eventCounts': events,
+      'otherEventCount': otherEventCount,
+      'earliestTimestampMs': earliestStamp,
+      'latestTimestampMs': latestStamp,
+      'latestFixTimestampMs': latestFixStamp,
+      'latestFixMinusCutoffMs': latestFixStamp == null
+          ? null
+          : latestFixStamp - after,
+      'freshFixCount': freshFixCount,
+      'omittedSampleCount': sampleStart,
+      'recentSamples': [
+        for (final row in rows.skip(sampleStart))
+          {
+            'type': row.type,
+            if (row.isEvent) 'event': _diagnosticText(row.event, 64),
+            'timestampMs': row.timestampMs,
+            'timestampMinusCutoffMs': row.timestampMs - after,
+          },
+      ],
+    },
+  };
+}
+
+String? _diagnosticText(String? value, int limit) {
+  if (value == null || value.length <= limit) return value;
+  return '${String.fromCharCodes(value.runes.take(limit))}…';
 }
 
 void _expectFix(TrackerRecord fix) {

@@ -1,6 +1,6 @@
 # Native release requirements and current limits
 
-Last reviewed November 14, 2026. This repository contains Android/iPhone source,
+Last reviewed November 15, 2026 UTC. This repository contains Android/iPhone source,
 test coverage, build automation and review documentation. A source commit is
 not itself a tested, signed or published store release.
 
@@ -12,15 +12,16 @@ workflow actions, read-only workflow permissions and a narrow repository hygiene
 check for credentials and personal data. Build outputs and signing credentials
 are ignored by Git.
 
-A **Protect main** ruleset was prepared with pull requests, the existing
-`regression` check, up-to-date branches, conversation resolution, and protection
-against branch deletion/force-push. GitHub requested owner security verification
-when saving. **Until saving and enforcement are observed, treat this ruleset as
-pending, not enabled.** The single-owner rule uses zero required external
-approvals so the owner is not locked out of their own project.
+The GitHub API now reports the [Protect main ruleset](https://github.com/kcmrshll9-ux/uber-miles/rules/27266958)
+as **active**, and the default `main` branch reports `protected: true`. This
+observation supersedes the earlier pending owner-verification note. The ruleset
+requires pull requests, conversation resolution, up-to-date branches, and all
+four checks: `regression`, `Native data and user flows`, `Android APK and unsigned
+AAB`, and `iPhone simulator and unsigned device build`. It blocks branch deletion
+and force pushes and has no bypass actors. The single-owner rule uses zero
+required external approvals so the owner is not locked out of their own project.
 
-Add the native test/build checks to enforced rules after their first successful
-run. Keep signing secrets in protected GitHub environments; do not store them in
+Keep signing secrets in protected GitHub environments; do not store them in
 source, issues, chat, build logs or release artifacts. A private repository is
 access control, not DRM. Obfuscation raises effort but cannot prevent all reverse
 engineering. No claim of a complete security audit or trademark clearance is made.
@@ -99,8 +100,8 @@ battery-restriction, file-sharing and accessibility checks remain release gates
 until actual-device results are recorded. Confirm user experience on the owner's
 Android model and an iPhone; location record reliability is the product's core.
 
-Owner-dependent inputs: GitHub security verification, Play Console account,
-Android upload signing, public support/privacy hosting, any required testers,
+Owner-dependent inputs: Play Console account, Android upload signing,
+public support/privacy hosting, any required testers,
 and Apple enrollment/signing if iPhone distribution is wanted. These should be
 entered only into the relevant service's secure UI, never pasted into chat.
 

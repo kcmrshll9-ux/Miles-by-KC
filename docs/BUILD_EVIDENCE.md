@@ -45,6 +45,55 @@ first published. They do not establish validation of subsequent GPS-gap changes
 or physical-phone acceptance. Each later installer must identify its own source
 revision and verification results.
 
+## First 0.1.2 candidate: Android first-fix timeout
+
+At source `0e8425e3d81d7af1339b5beba4460677ae072de3`,
+[native run 43673788243](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43673788243)
+passed Flutter analysis, all 83 Flutter tests, three additional direct-build
+support checks, Android APK/AAB compilation, both iOS builds, and iPhone simulator
+capture/recovery. [Regression run 43673788204](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43673788204)
+passed 46 Python and 14 JavaScript tests.
+
+The Android emulator booted and launched the real native-channel capture test.
+Initial permissions, precise location, enabled location, notifications, stopped
+state, empty spool, explicit Start, and mismatched-session safeguards passed.
+At 04:09:42 UTC on November 15, `_waitForFix` timed out without observing a raw
+fix for the active session whose timestamp was at or after Start. Its repeated
+running-state assertions had continued to pass. Correct Stop, completed-spool
+checks and process recovery were **not reached**. The native workflow therefore
+failed; compilation success must not be presented as an Android runtime pass.
+
+This test reads the native spool directly and never invokes `MileageStore` or
+the Trips UI. Those production changes cannot filter this test's first fix.
+The native recorder, bridge, integration fixture and orchestrator were unchanged
+from the successful 0.1.1 baseline. The emulator version, API image/profile and
+configured resources also matched; a changed hosted-runner revision does not
+establish a cause.
+
+The original host script discarded every injection command's response and
+recorded its count only after both phases passed. It also treated a zero adb
+process exit as success without checking the emulator console response. Neither
+the failed nor passing log proves each injection command was accepted. No
+provider dump, guest-clock sample or timeout record/status snapshot was retained.
+The observed failure remains an **unresolved first-fix delivery timeout**, not a
+proven emulator flake or a proven production GPS defect.
+
+The [AOSP adb console client](https://android.googlesource.com/platform/packages/modules/adb/%2B/refs/heads/android15-qpr2-s8-release/client/console.cpp)
+prints the console response and then returns zero without interpreting a console
+rejection. Checking the response therefore matters independently of the exit code.
+
+The follow-up adds bounded host-injection and timeout diagnostics, retained even
+on failure. Android command acceptance is checked separately from provider/app
+delivery. The real platform channel, 50-second fresh-fix requirement, original
+capture timestamps, both phases and process-death assertions remain required.
+A local run of the full Python suite passed **52/52 tests**, including 12 host
+orchestration checks. New cases retain failed-capture/recovery evidence, preserve
+the original failure when diagnostics also fail, bound history/output, and reject
+zero-exit console rejections. The updated integration fixture passed targeted
+Flutter analysis. These local checks do not execute the Android recorder.
+A later installer must identify its own completed run; this failure is retained
+as part of the verification record.
+
 ## First completed build run
 
 [Native workflow run 43595716794](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794)
