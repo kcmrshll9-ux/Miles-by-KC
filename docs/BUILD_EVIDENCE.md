@@ -22,11 +22,28 @@ The older failures below document the investigation; they are superseded by
 that successful run. These are synthetic emulator/simulator results, not
 physical-road, battery, system-share-sheet or locked-screen acceptance.
 
-The subsequent 0.1.1 change fixes the public APK's disabled support configuration
-and moves **Buy Me a Coffee** to the top of Settings. Its installer, source
-revision, checksum and exact verification results belong in its public release
-notes and the PR; the baseline results above must not be represented as a run
-of that changed UI.
+## Completed 0.1.1 verification
+
+The 0.1.1 change fixed the public APK's disabled support configuration and moved
+**Buy Me a Coffee** to the top of Settings. At revision
+`432263397c990c5c7b96a7fdc6161f406f08e895`,
+[native run 43609205279](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43609205279)
+and [regression run 43609205277](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43609205277)
+both completed successfully.
+
+- Flutter analysis was clean; the default suite passed 70 tests and the
+  direct-download configuration passed three additional support-link checks.
+- The regression suite passed 46 Python tests and 14 JavaScript tests.
+- Android APK/unsigned AAB and iOS simulator/unsigned device builds succeeded.
+- Android native capture passed at 15:33:50 UTC and process recovery at
+  15:34:38 UTC on November 14, 2026.
+- iPhone simulator capture passed at 15:23:02 UTC and recovery at
+  15:23:40 UTC on the same date.
+
+These results finish the Android rerun that was still pending when 0.1.1 was
+first published. They do not establish validation of subsequent GPS-gap changes
+or physical-phone acceptance. Each later installer must identify its own source
+revision and verification results.
 
 ## First completed build run
 

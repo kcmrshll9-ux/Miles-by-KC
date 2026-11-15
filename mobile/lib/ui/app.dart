@@ -151,37 +151,56 @@ class _MilesHomeState extends State<MilesHome> {
     }
   }
 
-  Future<void> _edit(Trip? trip) async {
-    final result = await Navigator.of(context).push<String>(
+  Future<void> _edit(Trip? trip, {BuildContext? feedbackContext}) async {
+    final visibleContext = feedbackContext ?? context;
+    final result = await Navigator.of(visibleContext).push<String>(
       MaterialPageRoute(
         builder: (context) => TripEditor(controller: controller, trip: trip),
       ),
     );
-    if (!mounted) return;
+    if (!mounted || !visibleContext.mounted) return;
     if (result == 'saved') {
       showMessage(
-        context,
+        visibleContext,
         trip == null ? 'Trip saved for review.' : 'Trip review saved.',
       );
     }
     if (result == 'deleted' && trip != null) {
       showMessage(
-        context,
+        visibleContext,
         'Trip deleted from totals.',
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () async {
             try {
               await controller.restoreTrip(trip.id);
-              if (mounted) showMessage(context, 'Trip restored.');
+              if (mounted && visibleContext.mounted) {
+                showMessage(visibleContext, 'Trip restored.');
+              }
             } catch (error) {
-              if (mounted) showMessage(context, friendlyError(error));
+              if (mounted && visibleContext.mounted) {
+                showMessage(visibleContext, friendlyError(error));
+              }
             }
           },
         ),
       );
     }
   }
+
+  Future<void> _showGpsGaps({String? tripId}) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => _GpsGapReviewPage(
+            controller: controller,
+            initialTripId: tripId,
+            onReviewGap: (gap, visibleContext) =>
+                _reviewGap(gap, visibleContext: visibleContext),
+            onReviewTrip: (trip, visibleContext) =>
+                _edit(trip, feedbackContext: visibleContext),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -650,6 +669,9 @@ class _MilesHomeState extends State<MilesHome> {
   );
 
   Widget _tripsPage() {
+    final openGaps = controller.openGaps;
+    final affectedTripIds = openGaps.map((gap) => gap.tripId).toSet();
+    final affectedTrips = affectedTripIds.length;
     final records =
         controller.trips
             .where(
@@ -712,30 +734,19 @@ class _MilesHomeState extends State<MilesHome> {
             onChanged: (value) => setState(() => _tripFilter = value!),
           ),
           const SizedBox(height: 20),
-          if (controller.openGaps.isNotEmpty &&
-              _tripFilter != TripFilter.deleted)
+          if (openGaps.isNotEmpty && _tripFilter != TripFilter.deleted)
             NoticeCard(
-              title: 'Unmeasured GPS intervals',
+              key: const Key('gps-gap-summary'),
+              title:
+                  '$affectedTrips ${affectedTrips == 1 ? "trip needs" : "trips need"} GPS review',
               warning: true,
               message:
-                  'A missing interval is not estimated mileage. Correct the affected trip using a verified total, or dismiss a gap only after checking your records.',
-              action: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: controller.openGaps
-                    .map(
-                      (gap) => Padding(
-                        padding: const EdgeInsets.only(top: 9),
-                        child: OutlinedButton.icon(
-                          onPressed: () => _reviewGap(gap),
-                          icon: const Icon(Icons.gps_off_outlined),
-                          label: Text(
-                            'Review gap · ${shortDate(gap.startedAt.toLocal())}',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
+                  '${openGaps.length} missing ${openGaps.length == 1 ? "interval" : "intervals"}. Check the affected trips before reporting.',
+              action: OutlinedButton.icon(
+                key: const Key('view-gps-gaps'),
+                onPressed: () => _showGpsGaps(),
+                icon: const Icon(Icons.gps_off_outlined),
+                label: const Text('View GPS gaps'),
               ),
             ),
           if (records.isEmpty)
@@ -747,14 +758,16 @@ class _MilesHomeState extends State<MilesHome> {
                   ? 'Deleted trips can be restored here.'
                   : 'Start a shift or add a trip from your vehicle odometer.',
             ),
-          for (final trip in records) _tripCard(trip),
+          for (final trip in records)
+            _tripCard(trip, hasGaps: affectedTripIds.contains(trip.id)),
           const SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  Widget _tripCard(Trip trip) => SurfaceCard(
+  Widget _tripCard(Trip trip, {required bool hasGaps}) => SurfaceCard(
+    key: Key('trip-card-${trip.id}'),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -806,9 +819,16 @@ class _MilesHomeState extends State<MilesHome> {
         if (trip.unresolvedGapCount > 0) ...[
           const SizedBox(height: 9),
           Text(
-            '${trip.unresolvedGapCount} unresolved GPS gap(s)',
+            '${trip.unresolvedGapCount} unresolved GPS ${trip.unresolvedGapCount == 1 ? "gap" : "gaps"}',
             style: const TextStyle(color: appAmber, fontSize: 13),
           ),
+          if (hasGaps)
+            TextButton.icon(
+              key: Key('trip-gaps-${trip.id}'),
+              onPressed: () => _showGpsGaps(tripId: trip.id),
+              icon: const Icon(Icons.list_alt_outlined),
+              label: const Text('See missing intervals'),
+            ),
         ],
         const SizedBox(height: 14),
         if (trip.isDeleted)
@@ -843,23 +863,39 @@ class _MilesHomeState extends State<MilesHome> {
     ),
   );
 
-  Future<void> _reviewGap(MileageGap gap) async {
+  Future<void> _reviewGap(
+    MileageGap gap, {
+    required BuildContext visibleContext,
+  }) async {
+    final matching = controller.trips.where((trip) => trip.id == gap.tripId);
+    final trip = matching.isEmpty ? null : matching.first;
     final action = await showDialog<String>(
-      context: context,
+      context: visibleContext,
       builder: (context) => AlertDialog(
-        title: const Text('Review this GPS gap'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(gap.reason),
-              const SizedBox(height: 12),
-              const Text(
-                'If mileage is missing, edit the affected trip and enter its verified total plus the supporting reason. Dismiss only if you checked your records and no correction is needed.',
-              ),
-            ],
-          ),
+        scrollable: true,
+        title: const Text('GPS gap'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              trip == null ? 'Trip details unavailable' : _gapTripTitle(trip),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(_gapIntervalLabel(gap)),
+            const SizedBox(height: 6),
+            const Text(
+              'Times use this phone’s local time.',
+              style: TextStyle(color: appMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Text(gap.reason),
+            const SizedBox(height: 12),
+            const Text(
+              'If mileage is missing, edit the affected trip and enter its verified total plus the supporting reason. Dismiss only if you checked your records and no correction is needed.',
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -877,37 +913,389 @@ class _MilesHomeState extends State<MilesHome> {
         ],
       ),
     );
-    if (!mounted) return;
+    if (!mounted || !visibleContext.mounted) return;
     if (action == 'dismiss') {
       try {
         await controller.dismissGap(gap.id);
-        if (mounted) {
+        if (mounted && visibleContext.mounted) {
           showMessage(
-            context,
+            visibleContext,
             'Gap marked checked. Review the trip before reporting.',
           );
         }
       } catch (error) {
-        if (mounted) showMessage(context, friendlyError(error));
+        if (mounted && visibleContext.mounted) {
+          showMessage(visibleContext, friendlyError(error));
+        }
       }
     }
-    if (action == 'edit' && mounted) {
+    if (action == 'edit' && mounted && visibleContext.mounted) {
       final matching = controller.trips
           .where((trip) => trip.id == gap.tripId && !trip.isDeleted)
           .toList();
       if (matching.isEmpty) {
         showMessage(
-          context,
+          visibleContext,
           'The affected trip is not in this view. Check Deleted trips or restore its backup.',
         );
       } else if (matching.first.isActive) {
         showMessage(
-          context,
+          visibleContext,
           'End the active shift before correcting its mileage.',
         );
       } else {
-        await _edit(matching.first);
+        await _edit(matching.first, feedbackContext: visibleContext);
       }
     }
   }
+}
+
+String _gapClock(DateTime value) {
+  final time = value.toLocal();
+  return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}:${time.second.toString().padLeft(2, '0')}';
+}
+
+String _gapTimestamp(DateTime value) =>
+    '${shortDate(value.toLocal())} · ${_gapClock(value)}';
+
+String _gapIntervalLabel(MileageGap gap) {
+  final end = gap.endedAt;
+  if (end == null) return '${_gapTimestamp(gap.startedAt)} · end not recorded';
+  final sameDay =
+      shortDate(gap.startedAt.toLocal()) == shortDate(end.toLocal());
+  return '${_gapTimestamp(gap.startedAt)} to ${sameDay ? _gapClock(end) : _gapTimestamp(end)}';
+}
+
+String _gapTripTitle(Trip trip) =>
+    '${trip.date} · ${categoryLabel(trip.category)}';
+
+class _GpsGapReviewPage extends StatefulWidget {
+  const _GpsGapReviewPage({
+    required this.controller,
+    required this.onReviewGap,
+    required this.onReviewTrip,
+    this.initialTripId,
+  });
+
+  final MileageController controller;
+  final Future<void> Function(MileageGap, BuildContext) onReviewGap;
+  final Future<void> Function(Trip, BuildContext) onReviewTrip;
+  final String? initialTripId;
+
+  @override
+  State<_GpsGapReviewPage> createState() => _GpsGapReviewPageState();
+}
+
+class _GpsGapReviewPageState extends State<_GpsGapReviewPage> {
+  static const _pageSize = 5;
+  final _scroll = ScrollController();
+  final _intervalStart = GlobalKey();
+  final _intervalPages = <String, int>{};
+  String? _expandedTripId;
+  int _tripPage = 0;
+
+  List<MapEntry<String, List<MileageGap>>> _groups() {
+    final grouped = <String, List<MileageGap>>{};
+    for (final gap in widget.controller.openGaps) {
+      (grouped[gap.tripId] ??= []).add(gap);
+    }
+    for (final gaps in grouped.values) {
+      gaps.sort((a, b) {
+        final byTime = a.startedAt.compareTo(b.startedAt);
+        return byTime == 0 ? a.id.compareTo(b.id) : byTime;
+      });
+    }
+    final tripStarts = {
+      for (final trip in widget.controller.trips) trip.id: trip.startedAt,
+    };
+    return grouped.entries.toList()..sort((a, b) {
+      final byTime = (tripStarts[b.key] ?? b.value.first.startedAt).compareTo(
+        tripStarts[a.key] ?? a.value.first.startedAt,
+      );
+      return byTime == 0 ? a.key.compareTo(b.key) : byTime;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _expandedTripId = widget.initialTripId;
+    if (widget.initialTripId != null) {
+      final index = _groups().indexWhere(
+        (group) => group.key == widget.initialTripId,
+      );
+      if (index >= 0) _tripPage = index ~/ _pageSize;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('GPS gaps')),
+    body: SafeArea(
+      top: false,
+      child: AnimatedBuilder(
+        animation: widget.controller,
+        builder: (context, _) {
+          final groups = _groups();
+          final gapCount = groups.fold<int>(
+            0,
+            (total, group) => total + group.value.length,
+          );
+          final lastPage = groups.isEmpty
+              ? 0
+              : (groups.length - 1) ~/ _pageSize;
+          final selectedIndex = groups.indexWhere(
+            (group) => group.key == _expandedTripId,
+          );
+          final page = selectedIndex < 0
+              ? _tripPage.clamp(0, lastPage)
+              : selectedIndex ~/ _pageSize;
+          final visible = groups.skip(page * _pageSize).take(_pageSize);
+          final tripsById = {
+            for (final trip in widget.controller.trips) trip.id: trip,
+          };
+          return ListView(
+            controller: _scroll,
+            key: const Key('gps-gap-review-list'),
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (groups.isEmpty)
+                NoticeCard(
+                  title: 'No unresolved GPS gaps',
+                  message:
+                      'Your review history is retained. Review any remaining trip details before reporting.',
+                  action: FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Return to trip log'),
+                  ),
+                )
+              else ...[
+                Text(
+                  '$gapCount ${gapCount == 1 ? "interval" : "intervals"} across ${groups.length} ${groups.length == 1 ? "trip" : "trips"}',
+                  key: const Key('gps-gap-review-count'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Missing GPS is not estimated mileage. Use verified records to review each affected trip.',
+                  style: TextStyle(color: appMuted, height: 1.45),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Interval times use this phone’s local time.',
+                  style: TextStyle(color: appMuted, fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                for (final group in visible)
+                  _groupCard(group, tripsById[group.key]),
+                if (groups.length > _pageSize)
+                  _GapPager(
+                    prefix: 'gap-trip-pages',
+                    count: groups.length,
+                    page: page,
+                    pageSize: _pageSize,
+                    noun: 'Trips',
+                    onChanged: (value) {
+                      setState(() {
+                        _tripPage = value;
+                        _expandedTripId = null;
+                      });
+                      if (_scroll.hasClients) _scroll.jumpTo(0);
+                    },
+                  ),
+              ],
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _groupCard(MapEntry<String, List<MileageGap>> group, Trip? trip) {
+    final gaps = group.value;
+    final expanded = _expandedTripId == group.key;
+    final page = (_intervalPages[group.key] ?? 0).clamp(
+      0,
+      (gaps.length - 1) ~/ _pageSize,
+    );
+    final reasons = gaps.map((gap) => gap.reason).toSet();
+    return SurfaceCard(
+      key: Key('gap-group-${group.key}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            trip == null ? 'Trip details unavailable' : _gapTripTitle(trip),
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+          ),
+          if (trip != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${trip.startPlace.isEmpty ? "Starting place needed" : trip.startPlace} to ${trip.endPlace.isEmpty ? "Destination needed" : trip.endPlace}',
+              maxLines: expanded ? null : 2,
+              overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: const TextStyle(height: 1.4),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Started ${_gapTimestamp(trip.startedAt)} · ${trip.miles.toStringAsFixed(2)} recorded mi',
+              style: const TextStyle(
+                color: appMuted,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            '${gaps.length} unresolved ${gaps.length == 1 ? "interval" : "intervals"}',
+            style: const TextStyle(
+              color: appAmber,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            reasons.length == 1
+                ? reasons.first
+                : '${reasons.length} recorded causes · open intervals for details',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: appMuted, fontSize: 13, height: 1.45),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            key: Key('gap-expand-${group.key}'),
+            onPressed: () =>
+                setState(() => _expandedTripId = expanded ? null : group.key),
+            icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            label: Text(expanded ? 'Hide intervals' : 'Show intervals'),
+          ),
+          if (expanded) ...[
+            const SizedBox(height: 10),
+            if (trip != null && !trip.isDeleted && !trip.isActive)
+              FilledButton.icon(
+                key: Key('gap-edit-trip-${trip.id}'),
+                onPressed: () => widget.onReviewTrip(trip, context),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Review affected trip'),
+              )
+            else if (trip?.isActive == true)
+              const Text(
+                'This shift is still open. End it before correcting the trip total.',
+                style: TextStyle(color: appAmber, height: 1.45),
+              )
+            else if (trip?.isDeleted == true)
+              const Text(
+                'Restore this trip from Deleted trips before editing its details.',
+                style: TextStyle(color: appAmber, height: 1.45),
+              ),
+            SizedBox(key: _intervalStart, height: 12),
+            for (
+              var index = page * _pageSize;
+              index < gaps.length && index < (page + 1) * _pageSize;
+              index++
+            ) ...[
+              const Divider(height: 24),
+              Text(
+                'Interval ${index + 1} · ${_gapIntervalLabel(gaps[index])}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                gaps[index].reason,
+                style: const TextStyle(color: appMuted, height: 1.45),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                key: Key('gap-review-${gaps[index].id}'),
+                onPressed: () => widget.onReviewGap(gaps[index], context),
+                child: Text('Review interval ${index + 1}'),
+              ),
+            ],
+            if (gaps.length > _pageSize) ...[
+              const SizedBox(height: 16),
+              _GapPager(
+                prefix: 'gap-interval-pages-${group.key}',
+                count: gaps.length,
+                page: page,
+                pageSize: _pageSize,
+                noun: 'Intervals',
+                onChanged: (value) {
+                  setState(() => _intervalPages[group.key] = value);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    final target = _intervalStart.currentContext;
+                    if (mounted && target != null) {
+                      Scrollable.ensureVisible(target, alignment: .1);
+                    }
+                  });
+                },
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GapPager extends StatelessWidget {
+  const _GapPager({
+    required this.prefix,
+    required this.count,
+    required this.page,
+    required this.pageSize,
+    required this.noun,
+    required this.onChanged,
+  });
+  final String prefix;
+  final int count;
+  final int page;
+  final int pageSize;
+  final String noun;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        '$noun ${page * pageSize + 1}–${((page + 1) * pageSize).clamp(1, count)} of $count',
+        key: Key('$prefix-count'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: appMuted, height: 1.4),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton.icon(
+            key: Key('$prefix-previous'),
+            onPressed: page == 0 ? null : () => onChanged(page - 1),
+            icon: const Icon(Icons.chevron_left),
+            label: const Text('Previous'),
+          ),
+          OutlinedButton.icon(
+            key: Key('$prefix-next'),
+            onPressed: (page + 1) * pageSize >= count
+                ? null
+                : () => onChanged(page + 1),
+            icon: const Icon(Icons.chevron_right),
+            label: const Text('Next'),
+          ),
+        ],
+      ),
+    ],
+  );
 }

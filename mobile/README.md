@@ -25,6 +25,29 @@ flagged and are never filled using guessed miles. Only completed, reviewed
 business records enter business totals. Deduction figures are estimates, not
 tax savings or a guarantee that an expense qualifies.
 
+## Reviewing GPS warnings
+
+In 0.1.2 and later, **Trips** shows one compact GPS-review summary instead of a
+long button for every interval. Tap **View GPS gaps** to review warnings grouped
+by affected trip. The review screen shows each interval's local start/end time
+and reason, with a bounded number of trips and intervals per page. Your trip
+log remains reachable even when an older build saved hundreds of warnings.
+
+A warning means the app could not trust or measure part of the GPS sequence;
+it does not by itself prove how many miles were missed. When the shift is over,
+check the affected trip against your records. If you have a verified total,
+enter it with its supporting correction reason. Dismiss an interval only after
+checking that no correction is needed. Opening the review screen does not
+resolve warnings or change mileage.
+
+Opening the updated app does not rewrite old warnings or mileage. Raw captures
+and review history remain intact. If new capture evidence combines overlapping
+warnings, their original IDs, times and reasons are retained in the audit history.
+Rejected implausible GPS points no longer replace the last trusted position.
+Repeated native intervals within one continuous period without a reliable
+position are combined; genuinely separate outages remain separate. Missing
+distance is never invented to fill a warning.
+
 ## Supported build targets
 
 | Target | Configuration | What the review build provides |

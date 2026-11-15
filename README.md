@@ -23,8 +23,11 @@ it hosts the test installer and release information while application source
 remains private. The build is debug-signed for hands-on testing. Export a JSON
 backup before changing builds, and keep independent vehicle records while
 physical-phone GPS, screen-lock and battery checks remain outstanding.
-The 0.1.1 direct-download build includes **Buy Me a Coffee** near the top of
+The direct-download Android build includes **Buy Me a Coffee** near the top of
 **Settings**; the first 0.1.0 test APK had that button disabled.
+Version 0.1.2 keeps GPS warnings in a compact summary and a separate, grouped
+review screen, and corrects repeated-warning behavior during unreliable GPS.
+Existing trip and capture records are preserved.
 
 **Existing browser version:** Android can suspend a browser when another app is open
 or the screen is locked. Keep this page visible for this version. A screen wake

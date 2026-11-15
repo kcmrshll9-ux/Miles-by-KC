@@ -336,7 +336,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'Miles by KC',
-                  applicationVersion: '0.1.1',
+                  applicationVersion: '0.1.2',
                 ),
                 icon: const Icon(Icons.description_outlined),
                 label: const Text('Open-source licenses'),

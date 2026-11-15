@@ -12,6 +12,8 @@ import 'package:miles_by_kc/ui/app.dart';
 import 'package:miles_by_kc/ui/report_document.dart';
 
 import 'fake_controller.dart';
+import 'gps_gap_user_flows_test.dart' show gapFixture, gapTrip;
+import 'user_flows_test.dart' show reveal, tab;
 
 // These images are actual Flutter widget renders with synthetic records.
 // They do not claim Android/iOS permission, GPS, battery, or road validation.
@@ -162,6 +164,77 @@ void main() {
       findsOneWidget,
     );
     await capture('07-support-320px-text200-synthetic');
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('render a 200-gap phone log and paginated large-text review', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final boundaryKey = GlobalKey();
+    final controller = FakeMileageController()
+      ..records = [gapTrip('synthetic-gap-trip')]
+      ..gapRecords = gapFixture('synthetic-gap-trip');
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundaryKey,
+        child: MilesApp(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> capture(String name) async {
+      expect(tester.takeException(), isNull);
+      if (output == null) return;
+      final boundary =
+          boundaryKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await Directory(output).create(recursive: true);
+        await File(
+          '$output/$name.png',
+        ).writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+
+    await tab(tester, 'Trips');
+    await capture('08-gap-flood-trips-390px-synthetic');
+    await reveal(tester, find.byKey(const Key('view-gps-gaps')));
+    await tester.tap(find.byKey(const Key('view-gps-gaps')));
+    await tester.pumpAndSettle();
+    await capture('09-gap-review-grouped-390px-synthetic');
+    await tester.tap(find.byKey(const Key('gap-expand-synthetic-gap-trip')));
+    await tester.pumpAndSettle();
+    await reveal(
+      tester,
+      find.byKey(const Key('gap-review-synthetic-gap-trip-gap-0')),
+    );
+    await capture('10-gap-review-intervals-390px-synthetic');
+
+    tester.view.physicalSize = const Size(320, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    await tester.pumpAndSettle();
+    await reveal(
+      tester,
+      find.byKey(const Key('gap-review-synthetic-gap-trip-gap-0')),
+    );
+    await capture('11-gap-review-320px-text200-synthetic');
+    await tester.tap(
+      find.byKey(const Key('gap-review-synthetic-gap-trip-gap-0')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Keep for review').hitTestable(), findsOneWidget);
+    expect(find.text('Checked · dismiss gap').hitTestable(), findsOneWidget);
+    expect(find.text('Edit affected trip').hitTestable(), findsOneWidget);
+    await capture('12-gap-review-dialog-320px-text200-synthetic');
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

@@ -83,6 +83,368 @@ void main() {
   Uint8List encode(Map<String, Object?> value) =>
       Uint8List.fromList(utf8.encode(jsonEncode(value)));
 
+  Future<IngestResult> nativeGap(
+    Trip trip,
+    int startSeconds,
+    int endSeconds, {
+    required String id,
+  }) {
+    final start = trip.startedAt.add(Duration(seconds: startSeconds));
+    final end = trip.startedAt.add(Duration(seconds: endSeconds));
+    if (end.isAfter(now)) now = end;
+    return store.ingestNativeRecord({
+      'id': id,
+      'sessionId': trip.id,
+      'type': 'event',
+      'event': 'gap',
+      'timestampMs': end.millisecondsSinceEpoch,
+      'gapStartTimestampMs': start.millisecondsSinceEpoch,
+      'gapEndTimestampMs': end.millisecondsSinceEpoch,
+    });
+  }
+
+  test(
+    'gap review: interleaved outliers never replace the trusted anchor',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      for (var cycle = 1; cycle <= 8; cycle++) {
+        final seconds = cycle * 10;
+        final latitude = 36 + seconds * .00009;
+        await fix(trip, seconds, latitude: latitude);
+        final outlier = await fix(
+          trip,
+          seconds + 1,
+          latitude: latitude + .05,
+          accuracy: 20,
+        );
+        expect(outlier.ignoredReason, 'implausible_jump');
+        final state =
+            ((await backup())['trackingStates'] as List).single['state'] as Map;
+        expect(state['anchorLatitude'], latitude);
+        expect(
+          state['lastAcceptedMs'],
+          trip.startedAt.add(Duration(seconds: seconds)).millisecondsSinceEpoch,
+        );
+        final returned = await fix(
+          trip,
+          seconds + 2,
+          latitude: 36 + (seconds + 2) * .00009,
+        );
+        expect(
+          returned.counted,
+          isTrue,
+          reason:
+              'The reliable return must not jump back from an outlier anchor.',
+        );
+      }
+      final current = (await store.activeTrip())!;
+      expect(
+        current.gpsMeters,
+        closeTo(haversineMeters(36, -119, 36 + 82 * .00009, -119), .001),
+      );
+      expect(current.reviewRequired, isTrue);
+      final gaps = await store.listGaps(tripId: trip.id);
+      expect(
+        gaps,
+        hasLength(8),
+        reason: 'Distinct questionable samples stay reviewable.',
+      );
+      expect(
+        gaps.every(
+          (gap) =>
+              gap.endedAt!.difference(gap.startedAt) ==
+              const Duration(seconds: 1),
+        ),
+        isTrue,
+      );
+      expect((await backup())['records'], hasLength(25));
+    },
+  );
+
+  test(
+    'gap review: poor-accuracy native intervals stay one issue across reopen and replay',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      String? originalGapId;
+      for (var cycle = 0; cycle < 8; cycle++) {
+        final end = 60 + cycle * 65;
+        await nativeGap(
+          trip,
+          cycle == 0 ? 0 : end - 60,
+          end,
+          id: 'native-gap-$cycle',
+        );
+        await fix(trip, end, accuracy: 120, id: 'poor-$cycle-a');
+        await fix(trip, end + 5, accuracy: 150, id: 'poor-$cycle-b');
+        final gaps = await store.listGaps(tripId: trip.id);
+        expect(
+          gaps,
+          hasLength(1),
+          reason:
+              'Rejected accuracy does not establish recovery between native intervals.',
+        );
+        originalGapId ??= gaps.single.id;
+        expect(gaps.single.id, originalGapId);
+        if (cycle == 3) {
+          await store.close();
+          store = await open('main');
+        }
+      }
+      final replay = await nativeGap(trip, 455, 515, id: 'native-gap-7');
+      expect(replay.duplicate, isTrue);
+      expect((await backup())['records'], hasLength(25));
+      await fix(trip, 525, latitude: 36.05);
+      expect(
+        (await store.activeTrip())!.gpsMeters,
+        0,
+        reason: 'No distance crosses the sustained loss of reliable GPS.',
+      );
+      expect(
+        (await store.listGaps()).single.endedAt,
+        trip.startedAt.add(const Duration(seconds: 525)),
+      );
+
+      // Two accepted positions establish a genuinely measured interval. A later
+      // outage must remain distinct from the first issue.
+      await fix(trip, 527, latitude: 36.0501);
+      final measured = (await store.activeTrip())!.gpsMeters;
+      expect(measured, greaterThan(0));
+      await nativeGap(trip, 527, 590, id: 'separate-outage');
+      await fix(trip, 590, latitude: 36.1);
+      final separated = await store.listGaps(tripId: trip.id);
+      expect(separated, hasLength(2));
+      expect(
+        separated.first.endedAt,
+        trip.startedAt.add(const Duration(seconds: 525)),
+      );
+      expect(
+        separated.last.startedAt,
+        trip.startedAt.add(const Duration(seconds: 527)),
+      );
+      expect((await store.activeTrip())!.gpsMeters, measured);
+    },
+  );
+
+  test(
+    'gap review: a delayed historical event cannot erase a recovered anchor',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      await nativeGap(trip, 0, 60, id: 'original-gap');
+      await fix(trip, 60);
+      await fix(trip, 70, latitude: 36.0009);
+      await fix(trip, 80, latitude: 36.0018);
+      final before = (await store.activeTrip())!.gpsMeters;
+      await nativeGap(trip, 0, 60, id: 'delayed-copy-of-gap');
+      final state =
+          ((await backup())['trackingStates'] as List).single['state'] as Map;
+      expect(state['anchorLatitude'], 36.0018);
+      expect(
+        state['lastAcceptedMs'],
+        trip.startedAt.add(const Duration(seconds: 80)).millisecondsSinceEpoch,
+      );
+      expect(
+        (await store.listGaps()).single.endedAt,
+        trip.startedAt.add(const Duration(seconds: 60)),
+      );
+      await fix(trip, 90, latitude: 36.0027);
+      expect((await store.activeTrip())!.gpsMeters, greaterThan(before));
+      expect((await backup())['records'], hasLength(7));
+    },
+  );
+
+  test(
+    'gap review: sustained outliers do not bridge a later reliable location',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      for (final seconds in [1, 5, 15, 30]) {
+        final rejected = await fix(trip, seconds, latitude: 36.5);
+        expect(rejected.ignoredReason, 'implausible_jump');
+      }
+      await fix(trip, 60, latitude: 36.1);
+      expect((await store.activeTrip())!.gpsMeters, 0);
+      final gap = (await store.listGaps()).single;
+      expect(gap.startedAt, trip.startedAt);
+      expect(gap.endedAt, trip.startedAt.add(const Duration(seconds: 60)));
+      expect((await backup())['records'], hasLength(6));
+    },
+  );
+
+  test(
+    'gap review: delayed fixes cannot cross the latest interruption boundary',
+    () async {
+      final trip = await store.startTrip();
+      for (final seconds in [0, 20, 40, 60, 80]) {
+        await fix(trip, seconds, latitude: 36 + seconds * .00005);
+      }
+      final before = (await store.activeTrip())!.gpsMeters;
+      await nativeGap(trip, 80, 130, id: 'latest-interruption');
+      await nativeGap(trip, 80, 115, id: 'older-interruption');
+      final state =
+          ((await backup())['trackingStates'] as List).single['state'] as Map;
+      expect(
+        state['interruptedAtMs'],
+        trip.startedAt.add(const Duration(seconds: 130)).millisecondsSinceEpoch,
+      );
+      final delayed = await fix(trip, 120, latitude: 36.006);
+      expect(delayed.ignoredReason, 'before_interruption');
+      expect((await store.activeTrip())!.gpsMeters, before);
+      final boundary = await fix(trip, 130, latitude: 36.01);
+      expect(
+        boundary.ignoredReason,
+        isNull,
+        reason: 'Gap-before-fix delivery can share one timestamp.',
+      );
+      expect((await store.activeTrip())!.gpsMeters, before);
+      await fix(trip, 140, latitude: 36.0105);
+      final after = (await store.activeTrip())!.gpsMeters;
+      expect(
+        after - before,
+        closeTo(haversineMeters(36.01, -119, 36.0105, -119), .001),
+      );
+      await store.close();
+      store = await open('main');
+      final replay = await fix(trip, 120, latitude: 36.006);
+      expect(replay.duplicate, isTrue);
+      expect(replay.ignoredReason, 'before_interruption');
+      expect((await store.activeTrip())!.gpsMeters, after);
+      expect((await backup())['records'], hasLength(10));
+    },
+  );
+
+  test(
+    'gap review: a legacy backlog coalesces with bounded restorable evidence',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      final historical = await backup();
+      final originalGaps = <Map<String, Object?>>[];
+      final records = historical['records'] as List;
+      // Model the previous version's fragmentation during one continuing period
+      // of bad accuracy, including all original native events and rejected fixes.
+      final reason = List.filled(250, '\u0001é').join();
+      for (var index = 0; index < 500; index++) {
+        final start = trip.startedAt.add(Duration(seconds: index * 65));
+        final end = start.add(const Duration(seconds: 60));
+        originalGaps.add(
+          MileageGap(
+            id: 'legacy-gap-$index',
+            tripId: trip.id,
+            startedAt: start,
+            endedAt: end,
+            reason: reason,
+            createdAt: end,
+          ).toJson(),
+        );
+        records.add({
+          'record': {
+            'id': 'legacy-gap-event-$index',
+            'sessionId': trip.id,
+            'type': 'event',
+            'event': 'gap',
+            'timestampMs': end.millisecondsSinceEpoch,
+            'gapStartTimestampMs': start.millisecondsSinceEpoch,
+            'gapEndTimestampMs': end.millisecondsSinceEpoch,
+          },
+          'result': const IngestResult(gapAdded: true).toJson(),
+        });
+        records.add({
+          'record': {
+            'id': 'legacy-poor-fix-$index',
+            'sessionId': trip.id,
+            'type': 'fix',
+            'timestampMs': end
+                .add(const Duration(seconds: 5))
+                .millisecondsSinceEpoch,
+            'latitude': 36,
+            'longitude': -119,
+            'accuracyMeters': 150,
+          },
+          'result': const IngestResult(ignoredReason: 'poor_accuracy').toJson(),
+        });
+      }
+      historical['gaps'] = originalGaps;
+      (historical['trips'] as List).single['unresolvedGapCount'] = 500;
+      final state =
+          (historical['trackingStates'] as List).single['state'] as Map;
+      state.remove('anchorLatitude');
+      state.remove('anchorLongitude');
+      state.remove('anchorMs');
+      state['interruptedAtMs'] = trip.startedAt
+          .add(const Duration(seconds: 32495))
+          .millisecondsSinceEpoch;
+      now = trip.startedAt.add(const Duration(seconds: 32500));
+      await store.close();
+      store = await open('legacy');
+      await store.importBackup(encode(historical));
+      await store.close();
+      store = await open('legacy');
+      expect(
+        await store.listGaps(),
+        hasLength(500),
+        reason: 'Opening the new version does not rewrite historical warnings.',
+      );
+      final before = await backup();
+      await nativeGap(trip, 32500, 32565, id: 'continuing-current-issue');
+      final gap = (await store.listGaps()).single;
+      expect(gap.startedAt, trip.startedAt);
+      expect(gap.endedAt, trip.startedAt.add(const Duration(seconds: 32565)));
+      expect(gap.status, GapStatus.open);
+      expect((await store.activeTrip())!.gpsMeters, 0);
+      final exported = await store.exportBackup();
+      final after = Map<String, Object?>.from(
+        jsonDecode(utf8.decode(exported)) as Map,
+      );
+      final priorRecords = before['records'] as List;
+      expect(
+        (after['records'] as List).take(priorRecords.length).toList(),
+        priorRecords,
+      );
+      final audits = after['audit'] as List;
+      final previousAuditIds = (before['audit'] as List)
+          .map((item) => item['id'])
+          .toSet();
+      expect(
+        audits.map((item) => item['id']).toSet().containsAll(previousAuditIds),
+        isTrue,
+      );
+      final merges = audits
+          .where((item) => item['action'] == 'gaps_coalesced')
+          .toList();
+      expect(merges.length, greaterThan(1));
+      expect(merges.length, lessThan(500));
+      expect(
+        merges.every((item) => jsonEncode(item).length <= 64 * 1024),
+        isTrue,
+      );
+      final preserved =
+          merges.expand((item) => item['detail']['gapsBefore'] as List).toList()
+            ..sort(
+              (a, b) => (a['startedAt'] as String).compareTo(
+                b['startedAt'] as String,
+              ),
+            );
+      expect(
+        preserved,
+        originalGaps,
+        reason:
+            'Every original bound, reason, ID, and status remains in the audit.',
+      );
+      final restored = await open('merged-restored');
+      await restored.importBackup(exported);
+      expect((await restored.listGaps()).single.toJson(), gap.toJson());
+      final roundTrip =
+          jsonDecode(utf8.decode(await restored.exportBackup())) as Map;
+      final restoredMerges = (roundTrip['audit'] as List)
+          .where((item) => item['action'] == 'gaps_coalesced')
+          .toList();
+      expect(restoredMerges, merges);
+    },
+  );
+
   test(
     'a corrupt existing ledger is preserved across rejected reopen attempts',
     () async {

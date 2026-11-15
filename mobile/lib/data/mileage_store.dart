@@ -182,12 +182,13 @@ class MileageStore {
     String action, {
     Trip? before,
     Trip? after,
+    String? tripId,
     Map<String, Object?>? detail,
   }) async {
     final at = _now().toUtc(), id = _id();
     final record = <String, Object?>{
       'id': id,
-      'tripId': after?.id ?? before?.id,
+      'tripId': after?.id ?? before?.id ?? tripId,
       'action': action,
       'at': at.toIso8601String(),
       'before': before?.toJson(),
@@ -661,6 +662,7 @@ class MileageStore {
         )
         .toList();
     final now = _now().toUtc();
+    MileageGap? mergedGap;
     if (overlapping.isEmpty) {
       await _saveGap(
         tx,
@@ -683,19 +685,17 @@ class MileageStore {
           end = gap.endedAt;
         }
       }
-      await _saveGap(
-        tx,
-        MileageGap(
-          id: first.id,
-          tripId: trip.id,
-          startedAt: start,
-          endedAt: end,
-          reason: first.reason == reason
-              ? reason
-              : 'GPS was interrupted or unavailable. Verify the whole interval.',
-          createdAt: first.createdAt,
-        ),
+      mergedGap = MileageGap(
+        id: first.id,
+        tripId: trip.id,
+        startedAt: start,
+        endedAt: end,
+        reason: first.reason == reason
+            ? reason
+            : 'GPS was interrupted or unavailable. Verify the whole interval.',
+        createdAt: first.createdAt,
       );
+      await _saveGap(tx, mergedGap);
       for (final extra in overlapping.skip(1)) {
         await tx.delete('gaps', where: 'id = ?', whereArgs: [extra.id]);
       }
@@ -705,14 +705,44 @@ class MileageStore {
       tx,
       tripId: trip.id,
     )).where((g) => g.isOpen).length;
-    await _saveTrip(
-      tx,
-      current.withValues({
-        'unresolvedGapCount': open,
-        'reviewed': false,
-        'updatedAt': now.toIso8601String(),
-      }),
-    );
+    final after = current.withValues({
+      'unresolvedGapCount': open,
+      'reviewed': false,
+      'updatedAt': now.toIso8601String(),
+    });
+    await _saveTrip(tx, after);
+    if (overlapping.length > 1) {
+      // New evidence can show that old warning rows describe one continuous
+      // unreliable interval. Keep every original ID, bound and reason in the
+      // same transaction instead of silently discarding the merged evidence.
+      // Large old backlogs need several bounded entries so this evidence stays
+      // restorable under the existing 64 KiB audit-entry validation limit.
+      var batch = <Map<String, Object?>>[];
+      var batchLength = 0;
+      Future<void> saveBatch() => _audit(
+        tx,
+        'gaps_coalesced',
+        tripId: trip.id,
+        detail: {
+          'gapsBefore': batch,
+          'gapAfter': mergedGap!.toJson(),
+          'openGapsBefore': current.unresolvedGapCount,
+          'openGapsAfter': open,
+        },
+      );
+      for (final gap in overlapping) {
+        final original = gap.toJson();
+        final length = _canonical(original).length;
+        if (batch.isNotEmpty && batchLength + length > 32 * 1024) {
+          await saveBatch();
+          batch = <Map<String, Object?>>[];
+          batchLength = 0;
+        }
+        batch.add(original);
+        batchLength += length;
+      }
+      if (batch.isNotEmpty) await saveBatch();
+    }
     return true;
   }
 
@@ -957,16 +987,28 @@ class MileageStore {
     };
     if (interruptions.contains(event)) {
       final state = await _state(tx, trip.id);
-      final ms =
-          record['gapStartTimestampMs'] as int? ??
-          state['lastAcceptedMs'] as int?;
-      final start = ms == null
+      final lastAcceptedMs = state['lastAcceptedMs'] as int?;
+      final trustedBoundary = lastAcceptedMs == null
           ? trip.startedAt
-          : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+          : DateTime.fromMillisecondsSinceEpoch(lastAcceptedMs, isUtc: true);
       final endMs = record['gapEndTimestampMs'] as int?;
       final end = endMs == null
           ? at
           : DateTime.fromMillisecondsSinceEpoch(endMs, isUtc: true);
+      final historical =
+          lastAcceptedMs != null &&
+          (end.isBefore(trustedBoundary) ||
+              (endMs != null && end.isAtSameMomentAs(trustedBoundary)));
+      final nativeStartMs = record['gapStartTimestampMs'] as int?;
+      var start = nativeStartMs == null
+          ? (historical ? end : trustedBoundary)
+          : DateTime.fromMillisecondsSinceEpoch(nativeStartMs, isUtc: true);
+      // Native heartbeat timestamps include poor-accuracy/outlier fixes that
+      // this ledger has rejected. They cannot establish recovery or split one
+      // ongoing loss of reliable GPS into many review intervals.
+      if (!historical && trustedBoundary.isBefore(start)) {
+        start = trustedBoundary;
+      }
       final added = await _addGap(
         tx,
         trip,
@@ -975,12 +1017,18 @@ class MileageStore {
         'Capture interruption: $event.',
         force: true,
       );
-      // Resumption starts a new anchor; no displacement across the interruption.
-      state.remove('anchorLatitude');
-      state.remove('anchorLongitude');
-      state.remove('anchorMs');
-      state['interruptedAtMs'] = at.millisecondsSinceEpoch;
-      await _saveState(tx, trip.id, state);
+      if (!historical) {
+        // A delayed historical warning must not erase a recovered anchor.
+        // Preserve the latest interruption boundary even if events arrive late.
+        state.remove('anchorLatitude');
+        state.remove('anchorLongitude');
+        state.remove('anchorMs');
+        state['interruptedAtMs'] = math.max(
+          state['interruptedAtMs'] as int? ?? end.millisecondsSinceEpoch,
+          end.millisecondsSinceEpoch,
+        );
+        await _saveState(tx, trip.id, state);
+      }
       return IngestResult(gapAdded: added);
     }
     // Started/resumed are evidence; actual distance begins at a valid fix.
@@ -1014,6 +1062,10 @@ class MileageStore {
     final previousMs = state['lastAcceptedMs'] as int?;
     if (previousMs != null && ms <= previousMs) {
       return const IngestResult(ignoredReason: 'out_of_order');
+    }
+    final interruptedMs = state['interruptedAtMs'] as int?;
+    if (interruptedMs != null && ms < interruptedMs) {
+      return const IngestResult(ignoredReason: 'before_interruption');
     }
     final accuracy = point['accuracyMeters'] as double?;
     if (accuracy == null) {
@@ -1060,6 +1112,12 @@ class MileageStore {
           at,
           'GPS jumped to an implausible location.',
           force: true,
+        );
+        // Keep this raw sample and its review interval, but do not make an
+        // impossible coordinate the baseline for the next trustworthy fix.
+        return IngestResult(
+          ignoredReason: 'implausible_jump',
+          gapAdded: gapAdded,
         );
       } else if (distance >= 3 && distance >= .6 * accuracy && moving) {
         step = distance;
