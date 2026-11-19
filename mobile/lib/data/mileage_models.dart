@@ -3,6 +3,7 @@ import 'dart:math' as math;
 const double metersPerMile = 1609.344;
 const Duration maximumGpsGap = Duration(seconds: 30);
 const double maximumGpsAccuracyMeters = 40;
+const double maximumDrivingMetersPerSecond = 45;
 const int maximumBackupBytes = 100 * 1024 * 1024;
 const Map<String, int> maximumBackupEntries = {
   'trips': 50000,

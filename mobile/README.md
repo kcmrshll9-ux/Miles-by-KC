@@ -48,6 +48,13 @@ Repeated native intervals within one continuous period without a reliable
 position are combined; genuinely separate outages remain separate. Missing
 distance is never invented to fill a warning.
 
+Version 0.1.3 keeps isolated GPS spikes in the capture log. If a good reading
+returns within 30 seconds, recording continues from the last trusted position.
+A sustained loss of reliable readings, an explicit recorder interruption, or a
+shift ending before recovery still appears in GPS review. After sustained jumps,
+two consistent fixes establish a fresh position without adding miles across the
+outage. The new rule applies to newly captured readings.
+
 ## Supported build targets
 
 | Target | Configuration | What the review build provides |

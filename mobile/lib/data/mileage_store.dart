@@ -324,6 +324,12 @@ class MileageStore {
         at,
         'GPS was unavailable before the trip ended.',
       );
+    } else if (state['pendingJumpMs'] != null && !lastFix.isAfter(at)) {
+      // Recording ended before another accepted position confirmed recovery.
+      await _addGap(
+        tx, trip, lastFix, at, 'The trip ended before GPS recovered from a location jump.',
+        force: true,
+      );
     }
     if (lastFix.isAfter(at)) {
       await _addGap(
@@ -1023,6 +1029,9 @@ class MileageStore {
         state.remove('anchorLatitude');
         state.remove('anchorLongitude');
         state.remove('anchorMs');
+        if (end.millisecondsSinceEpoch >= (state['pendingJumpMs'] as int? ?? 0)) {
+          state.remove('pendingJumpMs');
+        }
         state['interruptedAtMs'] = math.max(
           state['interruptedAtMs'] as int? ?? end.millisecondsSinceEpoch,
           end.millisecondsSinceEpoch,
@@ -1037,6 +1046,41 @@ class MileageStore {
           ? null
           : 'informational_event',
     );
+  }
+
+  // A previously rejected position can corroborate a new baseline only after
+  // another nearby-in-time fix agrees with it. Never count the relocation.
+  Future<bool> _confirmsNewAnchor(
+    sql.DatabaseExecutor tx,
+    String tripId,
+    int rejectedMs,
+    int ms,
+    double latitude,
+    double longitude,
+  ) async {
+    final elapsedMs = ms - rejectedMs;
+    if (elapsedMs <= 0 || elapsedMs > maximumGpsGap.inMilliseconds) return false;
+    final rows = await tx.query(
+      'native_records',
+      columns: ['json', 'result'],
+      where: 'trip_id = ? AND captured_at = ?',
+      whereArgs: [tripId, rejectedMs],
+      limit: 2,
+    );
+    if (rows.length != 1) return false;
+    final row = rows.single;
+    if (_decode(row['result'] as String)['ignoredReason'] != 'implausible_jump') {
+      return false;
+    }
+    final previous = _decode(row['json'] as String);
+    if (previous['type'] != 'fix') return false;
+    final distance = haversineMeters(
+      (previous['latitude'] as num).toDouble(),
+      (previous['longitude'] as num).toDouble(),
+      latitude,
+      longitude,
+    );
+    return distance <= maximumDrivingMetersPerSecond * elapsedMs / 1000;
   }
 
   Future<IngestResult> _ingestFix(
@@ -1085,6 +1129,7 @@ class MileageStore {
         : DateTime.fromMillisecondsSinceEpoch(previousMs, isUtc: true);
     final elapsed = at.difference(previous);
     var gapAdded = false, step = 0.0, retainAnchor = false;
+    final pendingJumpMs = state['pendingJumpMs'] as int?;
     if (elapsed > maximumGpsGap) {
       gapAdded = await _addGap(
         tx,
@@ -1093,6 +1138,12 @@ class MileageStore {
         at,
         'No reliable GPS measurements during this interval.',
       );
+      if (pendingJumpMs != null &&
+          !await _confirmsNewAnchor(tx, trip.id, pendingJumpMs, ms, latitude, longitude)) {
+        state['pendingJumpMs'] = math.max(pendingJumpMs, ms);
+        await _saveState(tx, trip.id, state);
+        return IngestResult(ignoredReason: 'implausible_jump', gapAdded: gapAdded);
+      }
     } else if (anchorLat != null && anchorLon != null && anchorMs != null) {
       final seconds = math.max(.001, (ms - anchorMs) / 1000);
       final distance = haversineMeters(
@@ -1103,27 +1154,20 @@ class MileageStore {
       );
       final implied = distance / seconds;
       final moving = speed != null ? speed >= .8 : implied >= 1;
-      final plausible = implied <= 45 && distance <= 45 * seconds;
-      if (!plausible) {
-        gapAdded = await _addGap(
-          tx,
-          trip,
-          previous,
-          at,
-          'GPS jumped to an implausible location.',
-          force: true,
-        );
-        // Keep this raw sample and its review interval, but do not make an
-        // impossible coordinate the baseline for the next trustworthy fix.
-        return IngestResult(
-          ignoredReason: 'implausible_jump',
-          gapAdded: gapAdded,
-        );
+      if (implied > maximumDrivingMetersPerSecond) {
+        // The raw rejection is durable. Wait for recovery, a real outage, or
+        // Stop before deciding whether any recording interval was lost.
+        state['pendingJumpMs'] = math.max(pendingJumpMs ?? ms, ms);
+        await _saveState(tx, trip.id, state);
+        return const IngestResult(ignoredReason: 'implausible_jump');
       } else if (distance >= 3 && distance >= .6 * accuracy && moving) {
         step = distance;
       } else {
         retainAnchor = moving;
       }
+    }
+    if (pendingJumpMs != null && ms >= pendingJumpMs) {
+      state.remove('pendingJumpMs');
     }
     state['lastAcceptedMs'] = ms;
     state['lastAccuracyMeters'] = accuracy;
@@ -1275,7 +1319,7 @@ class MileageStore {
 
   Map<String, Object?> _validatedTrackingState(Map<String, Object?> value) {
     final state = Map<String, Object?>.from(value);
-    for (final key in ['lastAcceptedMs', 'anchorMs', 'interruptedAtMs']) {
+    for (final key in ['lastAcceptedMs', 'anchorMs', 'interruptedAtMs', 'pendingJumpMs']) {
       if (state[key] != null) {
         final number = requireFinite(
           state[key],
