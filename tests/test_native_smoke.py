@@ -125,6 +125,31 @@ class NativeSmokeOrchestrationTests(unittest.TestCase):
         self.assertEqual(journal["attempts"], 1)
         self.assertIn("does not establish", journal["delivery_note"])
 
+    def test_ios_launch_requires_a_passing_result_from_the_expected_process_and_session(self):
+        (self.mobile / "tmp").mkdir()
+        evidence = self.mobile / "test-output"
+        evidence.mkdir()
+        session = "ci-native-123456-ios"
+        for change, valid in (({}, True), ({"passed": False}, False), ({"pid": 81}, False),
+                              ({"session": "previous"}, False), ({"data": {}}, False)):
+            def launch(*command, env, **kwargs):
+                self.assertEqual(command[:3], ("xcrun", "simctl", "launch"))
+                self.assertEqual(env["SIMCTL_CHILD_MILES_SIMULATOR_PHASE"], "recover")
+                data = {"phase": "recover", "platform": "ios", "sessionId": session, "fixCount": 3}
+                receipt = {"phase": "recover", "session": session, "passed": True,
+                           "pid": 80, "data": data, **change}
+                path = Path(env["SIMCTL_CHILD_MILES_SIMULATOR_RESULT"])
+                self.assertFalse(path.exists())
+                path.write_text(json.dumps(receipt))
+                return subprocess.CompletedProcess(command, 0, stdout="test.bundle: 80\n")
+            with self.subTest(change=change), patch.object(smoke, "run", side_effect=launch):
+                if valid:
+                    self.assertEqual(smoke.run_ios_phase("sim", "test.bundle", "recover", session,
+                                                         self.mobile, evidence), 80)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Invalid or failed"):
+                        smoke.run_ios_phase("sim", "test.bundle", "recover", session, self.mobile, evidence)
+
     def test_console_exit_zero_does_not_prove_command_acceptance_or_native_delivery(self):
         journal = smoke.InjectionJournal("android", "emulator-5554")
         for response, expected in (("KO: authentication required\r\n", False),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,14 +21,30 @@ import 'package:miles_by_kc/platform/native_tracker.dart';
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const tracker = NativeTracker();
-  const phase = String.fromEnvironment(
-    'NATIVE_TEST_PHASE',
-    defaultValue: 'smoke',
-  );
+  final phase = Platform.environment['MILES_SIMULATOR_PHASE'] ??
+      const String.fromEnvironment('NATIVE_TEST_PHASE', defaultValue: 'smoke');
   const session = String.fromEnvironment(
     'NATIVE_TEST_SESSION',
     defaultValue: 'native-channel-smoke',
   );
+
+  // simctl relaunches one installation after terminating the capture process.
+  // Publish the binding's final assertion result atomically for the host.
+  final resultPath = Platform.environment['MILES_SIMULATOR_RESULT'];
+  if (Platform.isIOS && resultPath != null) {
+    unawaited(binding.allTestsPassed.future.then((passed) {
+      final temporary = File('$resultPath.tmp');
+      temporary.writeAsStringSync(jsonEncode({
+        'passed': passed,
+        'pid': pid,
+        'phase': phase,
+        'session': session,
+        'data': binding.reportData,
+        'failures': binding.failureMethodsDetails.map((e) => e.details).toList(),
+      }), flush: true);
+      temporary.renameSync(resultPath);
+    }));
+  }
 
   testWidgets('real native recording and durable spool ($phase)', (
     tester,
