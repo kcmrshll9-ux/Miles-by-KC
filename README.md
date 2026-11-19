@@ -17,17 +17,17 @@ see the [test evidence](docs/MOBILE_TEST_REPORT.md) and
 still needed before store distribution. It is not yet published on Google Play
 or the App Store.
 
-**Android test download:** [install Miles by KC Test](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases)
-on Android 8.0 or newer. This public download page belongs to the same project;
-it hosts the test installer and release information while application source
-remains private. The build is debug-signed for hands-on testing. Export a JSON
-backup before changing builds, and keep independent vehicle records while
-physical-phone GPS, screen-lock and battery checks remain outstanding.
-The direct-download Android build includes **Buy Me a Coffee** near the top of
-**Settings**; the first 0.1.0 test APK had that button disabled.
-Version 0.1.2 keeps GPS warnings in a compact summary and a separate, grouped
-review screen, and corrects repeated-warning behavior during unreliable GPS.
-Existing trip and capture records are preserved.
+**[Download Miles by KC Test 0.1.3 for Android](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases/download/v0.1.3-test.4/Miles-by-KC-0.1.3-Android-test.apk)**
+
+This direct APK supports Android 8.0 and newer. Version 0.1.3 filters isolated
+GPS spikes and flags sustained outages. The simulated drive with 117 isolated
+spikes finished with the expected mileage and zero gap alerts. Physical-phone
+road accuracy and locked-screen behavior still need field testing.
+
+These test builds use temporary signing keys. Save a full JSON backup before
+uninstalling an older version if you want to keep its trips. The optional
+**Buy Me a Coffee** button is under **Settings** in the direct-download build.
+[Release notes and checksum](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases/tag/v0.1.3-test.4)
 
 **Existing browser version:** Android can suspend a browser when another app is open
 or the screen is locked. Keep this page visible for this version. A screen wake
