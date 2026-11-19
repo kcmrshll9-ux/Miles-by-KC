@@ -18,7 +18,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
@@ -31,10 +30,10 @@ INJECTION_HISTORY_LIMIT = 256
 INJECTION_OUTPUT_LIMIT = 2048
 
 
-def run(*command: str, timeout: int = 600, capture: bool = False, env: dict | None = None):
+def run(*command: str, timeout: int = 600, capture: bool = False):
     print("+ " + " ".join(command), flush=True)
     return subprocess.run(command, cwd=MOBILE, check=True, timeout=timeout,
-                          text=True, capture_output=capture, env=env)
+                          text=True, capture_output=capture)
 
 
 def native_session(platform: str) -> str:
@@ -116,36 +115,6 @@ def drive_command(device: str, phase: str, session: str, binary: Path | None = N
         # The same debug package/signature is updated with adb install -t -r.
         return command + ("--debug", "--no-pub", f"--use-application-binary={binary}")
     return command + phase_defines(phase, session)
-
-
-def run_ios_phase(device: str, package: str, phase: str, session: str,
-                  container: Path, evidence: Path) -> int:
-    # Each launch gets a fresh result path. A prior process cannot satisfy the
-    # next phase, even when rerunning the host against the same simulator.
-    with tempfile.TemporaryDirectory(dir=container / "tmp", prefix="native-smoke-") as folder:
-        result = Path(folder) / "result.json"
-        env = {**os.environ, "SIMCTL_CHILD_MILES_SIMULATOR_PHASE": phase,
-               "SIMCTL_CHILD_MILES_SIMULATOR_RESULT": str(result)}
-        launched = run("xcrun", "simctl", "launch",
-                       f"--stdout={evidence / f'ios-{phase}.stdout'}",
-                       f"--stderr={evidence / f'ios-{phase}.stderr'}",
-                       device, package, capture=True, env=env, timeout=60)
-        pid = int(launched.stdout.strip().rsplit(": ", 1)[-1])
-        print(f"Launched {phase} as simulator process {pid}.", flush=True)
-        deadline = time.monotonic() + 210  # The device test itself has a 3-minute timeout.
-        while not result.is_file():
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"No {phase} result from process {pid}; see simulator output.")
-            time.sleep(.25)
-        receipt = json.loads(result.read_text())
-        (evidence / f"ios-{phase}-result.json").write_text(json.dumps(receipt, indent=2) + "\n")
-        data = receipt.get("data") or {}
-        if (receipt.get("passed") is not True or receipt.get("pid") != pid
-                or receipt.get("phase") != phase or receipt.get("session") != session
-                or data.get("platform") != "ios" or data.get("phase") != phase
-                or data.get("sessionId") != session or data.get("fixCount", 0) < 1):
-            raise RuntimeError(f"Invalid or failed {phase} result: {receipt}")
-        return pid
 
 
 def recorded_command(command: list[str], *, timeout: int = 10,
@@ -278,22 +247,21 @@ def main():
         if chosen["state"] != "Booted":
             run("xcrun", "simctl", "boot", device)
         run("xcrun", "simctl", "bootstatus", device, "-b")
-        run("flutter", "build", "ios", "--simulator", "--debug", "--no-pub",
-            "--target=integration_test/native_tracker_test.dart",
-            f"--dart-define=NATIVE_TEST_SESSION={session}", timeout=900)
         run("xcrun", "simctl", "install", device, str(MOBILE / "build/ios/iphonesimulator/Runner.app"))
         run("xcrun", "simctl", "privacy", device, "grant", "location", package)
-        container = Path(run("xcrun", "simctl", "get_app_container", device, package,
-                             "data", capture=True).stdout.strip())
 
     stop = threading.Event()
     journal = InjectionJournal(args.platform, device)
 
+    injecting = threading.Event()
+    injecting.set()
+
     def locations():
         index = 1
         while not stop.is_set():
-            journal.inject(index)
-            index += 1
+            if injecting.is_set():
+                journal.inject(index)
+                index += 1
             stop.wait(2)
 
     evidence = MOBILE / "test-output"
@@ -314,22 +282,20 @@ def main():
                                "See the native-injection diagnostic artifact; no native phase was started.")
         worker = threading.Thread(target=locations, daemon=True)
         worker.start()
-        ios_pids = []
         for phase in PHASES:
-            if args.platform == "ios":
-                pid = run_ios_phase(device, package, phase, session, container, evidence)
-                if pid in ios_pids:
-                    raise RuntimeError("Recovery ran in the capture process.")
-                ios_pids.append(pid)
-            else:
-                run(*drive_command(device, phase, session, binaries.get(phase)), timeout=900)
+            run(*drive_command(device, phase, session, binaries.get(phase)), timeout=900)
             phases_passed.append(phase)
             if phase == "capture":
                 # Explicit process death, with native SQLite and permissions retained.
                 if args.platform == "android":
                     run("adb", "-s", device, "shell", "am", "force-stop", package)
                 else:
-                    run("xcrun", "simctl", "terminate", device, package, timeout=30)
+                    # Restart the same simulator. Its data container survives, while
+                    # the recording process and the prior debugger connection do not.
+                    injecting.clear()
+                    run("xcrun", "simctl", "shutdown", device)
+                    run("xcrun", "simctl", "bootstatus", device, "-b")
+                    injecting.set()
         success_path.write_text(json.dumps({
             "platform": args.platform, "device": device, "session": session,
             "phases_passed": phases_passed,
