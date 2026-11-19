@@ -129,12 +129,24 @@ def run_ios_phase(device: str, package: str, phase: str, session: str,
         launched = run("xcrun", "simctl", "launch",
                        f"--stdout={evidence / f'ios-{phase}.stdout'}",
                        f"--stderr={evidence / f'ios-{phase}.stderr'}",
-                       device, package, capture=True, env=env, timeout=60)
+                       device, package, "--enable-checked-mode", "--verify-entry-points",
+                       capture=True, env=env, timeout=60)
         pid = int(launched.stdout.strip().rsplit(": ", 1)[-1])
         print(f"Launched {phase} as simulator process {pid}.", flush=True)
         deadline = time.monotonic() + 210  # The device test itself has a 3-minute timeout.
         while not result.is_file():
             if time.monotonic() >= deadline:
+                # Preserve the native startup evidence even if Dart never starts.
+                sample = evidence / f"ios-{phase}-sample.txt"
+                recorded_command(["sample", str(pid), "1", "-file", str(sample)], timeout=8)
+                if sample.is_file():
+                    stack = sample.read_text(errors="replace").split("Call graph:")[-1]
+                    print(stack[:7000], flush=True)
+                logs = recorded_command(["xcrun", "simctl", "spawn", device, "log", "show",
+                                         "--last", "4m", "--style", "compact", "--predicate",
+                                         f'processIdentifier == {pid}'], timeout=20, output_limit=64000)
+                (evidence / f"ios-{phase}-system.log").write_text(logs["stdout"])
+                print(logs["stdout"][-7000:], flush=True)
                 raise TimeoutError(f"No {phase} result from process {pid}; see simulator output.")
             time.sleep(.25)
         receipt = json.loads(result.read_text())
@@ -267,10 +279,14 @@ def main():
         run("adb", "-s", device, "shell", "cmd", "location", "set-location-enabled", "true")
     else:
         devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "--json", capture=True).stdout)
-        candidates = [d for runtime, group in sorted(devices["devices"].items(), reverse=True)
-                      if "iOS" in runtime for d in group
-                      if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
+        sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version", capture=True).stdout.strip()
+        sdk_runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + sdk.replace(".", "-")
+        candidates = [d for runtime, group in devices["devices"].items()
+                      if runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
+                      and (args.device or runtime == sdk_runtime)
+                      for d in group if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
         chosen = next((d for d in candidates if d["udid"] == args.device), None) if args.device else next(iter(candidates), None)
+        print(f"iPhone simulator SDK {sdk}, selected device: {chosen}", flush=True)
         if not chosen:
             raise SystemExit("An available iPhone simulator is required.")
         device = chosen["udid"]

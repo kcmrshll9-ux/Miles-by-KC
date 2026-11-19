@@ -1,0 +1,25 @@
+name: Validate iPhone recovery in isolation
+on:
+  push:
+    branches: [diagnostics/ios-recovery-013]
+    paths-ignore: ['.github/workflows/read-ios-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter-setup
+      - run: python3 scripts/prepare_native.py
+      - working-directory: mobile
+        run: flutter pub get --enforce-lockfile
+      - run: python3 scripts/run_native_smoke.py ios
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ios-phase-evidence
+          path: mobile/test-output/
