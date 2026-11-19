@@ -1,0 +1,25 @@
+name: Read iPhone simulator test evidence
+on:
+  push:
+    branches: [diagnostics/ios-recovery-013]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read the simulator process output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/kcmrshll9-ux/uber-miles/actions/artifacts/14569023339/zip > evidence.zip
+          unzip -l evidence.zip
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("evidence.zip") as z:
+              for n in z.namelist():
+                  if n.endswith((".stdout", ".stderr", "-result.json")):
+                      print(n, z.read(n)[:25000].decode(errors="replace"))
+          PY
