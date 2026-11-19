@@ -236,12 +236,9 @@ def main():
         run("adb", "-s", device, "shell", "cmd", "location", "set-location-enabled", "true")
     else:
         devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "--json", capture=True).stdout)
-        sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version", capture=True).stdout.strip()
-        sdk_runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + sdk.replace(".", "-")
-        candidates = [d for runtime, group in devices["devices"].items()
-                      if runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
-                      and (args.device or runtime == sdk_runtime)
-                      for d in group if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
+        candidates = [d for runtime, group in sorted(devices["devices"].items(), reverse=True)
+                      if "iOS" in runtime for d in group
+                      if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
         chosen = next((d for d in candidates if d["udid"] == args.device), None) if args.device else next(iter(candidates), None)
         if not chosen:
             raise SystemExit("An available iPhone simulator is required.")
