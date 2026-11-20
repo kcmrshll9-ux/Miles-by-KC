@@ -103,64 +103,61 @@ void main() {
     });
   }
 
-  test(
-    'gap review: interleaved outliers never replace the trusted anchor',
-    () async {
-      final trip = await store.startTrip();
-      await fix(trip, 0);
-      for (var cycle = 1; cycle <= 8; cycle++) {
-        final seconds = cycle * 10;
-        final latitude = 36 + seconds * .00009;
-        await fix(trip, seconds, latitude: latitude);
-        final outlier = await fix(
-          trip,
-          seconds + 1,
-          latitude: latitude + .05,
-          accuracy: 20,
-        );
-        expect(outlier.ignoredReason, 'implausible_jump');
-        final state =
-            ((await backup())['trackingStates'] as List).single['state'] as Map;
-        expect(state['anchorLatitude'], latitude);
-        expect(
-          state['lastAcceptedMs'],
-          trip.startedAt.add(Duration(seconds: seconds)).millisecondsSinceEpoch,
-        );
-        final returned = await fix(
-          trip,
-          seconds + 2,
-          latitude: 36 + (seconds + 2) * .00009,
-        );
-        expect(
-          returned.counted,
-          isTrue,
-          reason:
-              'The reliable return must not jump back from an outlier anchor.',
-        );
-      }
-      final current = (await store.activeTrip())!;
-      expect(
-        current.gpsMeters,
-        closeTo(haversineMeters(36, -119, 36 + 82 * .00009, -119), .001),
-      );
-      expect(current.reviewRequired, isTrue);
-      final gaps = await store.listGaps(tripId: trip.id);
-      expect(
-        gaps,
-        hasLength(8),
-        reason: 'Distinct questionable samples stay reviewable.',
-      );
-      expect(
-        gaps.every(
-          (gap) =>
-              gap.endedAt!.difference(gap.startedAt) ==
-              const Duration(seconds: 1),
-        ),
-        isTrue,
-      );
-      expect((await backup())['records'], hasLength(25));
-    },
-  );
+  test('117 isolated spikes leave zero gaps and preserve the measured route', () async {
+    final trip = await store.startTrip();
+    await fix(trip, 0);
+    for (var cycle = 1; cycle <= 117; cycle++) {
+      final seconds = cycle * 10;
+      final latitude = 36 + seconds * .00009;
+      await fix(trip, seconds, latitude: latitude);
+      final spike = await fix(trip, seconds + 1, latitude: latitude + .05);
+      expect(spike.ignoredReason, 'implausible_jump');
+      expect(spike.gapAdded, isFalse);
+      final returned = await fix(trip, seconds + 2, latitude: latitude + .00018);
+      expect(returned.counted, isTrue);
+    }
+    final ended = await store.stopTrip();
+    expect(ended.unresolvedGapCount, 0);
+    expect(await store.listGaps(), isEmpty);
+    expect(ended.gpsMeters, closeTo(haversineMeters(36, -119, 36 + 1172 * .00009, -119), .001));
+    final records = (await backup())['records'] as List;
+    expect(records, hasLength(352));
+    expect(records.where((r) => r['result']['ignoredReason'] == 'implausible_jump'), hasLength(117));
+  });
+
+  test('stopping before recovery retains one warning across reopen and replay', () async {
+    final trip = await store.startTrip();
+    await fix(trip, 0);
+    await fix(trip, 2, latitude: 36.5);
+    await store.close();
+    store = await open('main');
+    expect((await fix(trip, 2, latitude: 36.5)).duplicate, isTrue);
+    await fix(trip, 1, latitude: 36.00008); // Older than the pending spike.
+    now = trip.startedAt.add(const Duration(seconds: 3));
+    final ended = await store.stopTrip();
+    final gap = (await store.listGaps()).single;
+    expect(ended.unresolvedGapCount, 1);
+    expect(gap.startedAt, trip.startedAt.add(const Duration(seconds: 1)));
+    expect(gap.endedAt, now);
+    expect(ended.gpsMeters, closeTo(haversineMeters(36, -119, 36.00008, -119), .001));
+  });
+
+  test('alternating bad positions remain one outage until consistent recovery', () async {
+    final trip = await store.startTrip();
+    await fix(trip, 0);
+    for (var second = 2; second <= 120; second += 2) {
+      await fix(trip, second, latitude: second % 4 == 0 ? 37 : 38);
+    }
+    expect((await store.listGaps()).single.startedAt, trip.startedAt);
+    expect((await store.activeTrip())!.gpsMeters, 0);
+    await fix(trip, 122, latitude: 36.001);
+    await fix(trip, 124, latitude: 36.0011);
+    await fix(trip, 126, latitude: 36.0012);
+    final ended = await store.stopTrip();
+    expect(ended.unresolvedGapCount, 1);
+    expect((await store.listGaps()).single.endedAt, trip.startedAt.add(const Duration(seconds: 124)));
+    expect(ended.gpsMeters, closeTo(haversineMeters(36.0011, -119, 36.0012, -119), .001));
+  });
 
   test(
     'gap review: poor-accuracy native intervals stay one issue across reopen and replay',

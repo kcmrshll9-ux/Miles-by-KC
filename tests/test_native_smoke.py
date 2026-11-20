@@ -125,6 +125,34 @@ class NativeSmokeOrchestrationTests(unittest.TestCase):
         self.assertEqual(journal["attempts"], 1)
         self.assertIn("does not establish", journal["delivery_note"])
 
+    def test_ios_restarts_the_same_simulator_and_runs_both_phases(self):
+        device = "ci-iphone"
+        package = "com.kcmrshll9.milesbykc"
+        devices = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+            {"udid": device, "name": "iPhone", "isAvailable": True, "state": "Booted"}]}}
+        commands = []
+        def fake_run(*command, **kwargs):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(devices))
+
+        with patch.object(smoke, "run", side_effect=fake_run), \
+                patch.object(smoke.InjectionJournal, "inject", return_value=True), \
+                patch.object(smoke.threading, "Thread"), \
+                patch.object(sys, "argv", [str(SCRIPT), "ios"]):
+            smoke.main()
+
+        session = "ci-native-123456-ios"
+        capture = commands.index(smoke.drive_command(device, "capture", session))
+        recover = commands.index(smoke.drive_command(device, "recover", session))
+        self.assertEqual(commands[capture + 1:recover], [
+            ("xcrun", "simctl", "shutdown", device),
+            ("xcrun", "simctl", "bootstatus", device, "-b"),
+        ])
+        self.assertEqual(commands.count(("xcrun", "simctl", "privacy", device,
+                                        "grant", "location", package)), 1)
+        evidence = json.loads((self.mobile / "test-output/ios-native-smoke.json").read_text())
+        self.assertEqual(evidence["phases_passed"], ["capture", "recover"])
+
     def test_console_exit_zero_does_not_prove_command_acceptance_or_native_delivery(self):
         journal = smoke.InjectionJournal("android", "emulator-5554")
         for response, expected in (("KO: authentication required\r\n", False),

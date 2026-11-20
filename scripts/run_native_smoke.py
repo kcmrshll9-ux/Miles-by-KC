@@ -253,11 +253,15 @@ def main():
     stop = threading.Event()
     journal = InjectionJournal(args.platform, device)
 
+    injecting = threading.Event()
+    injecting.set()
+
     def locations():
         index = 1
         while not stop.is_set():
-            journal.inject(index)
-            index += 1
+            if injecting.is_set():
+                journal.inject(index)
+                index += 1
             stop.wait(2)
 
     evidence = MOBILE / "test-output"
@@ -286,9 +290,12 @@ def main():
                 if args.platform == "android":
                     run("adb", "-s", device, "shell", "am", "force-stop", package)
                 else:
-                    # flutter drive may already have terminated the app.
-                    subprocess.run(["xcrun", "simctl", "terminate", device, package],
-                                   capture_output=True, timeout=30, check=False)
+                    # Restart the same simulator. Its data container survives, while
+                    # the recording process and the prior debugger connection do not.
+                    injecting.clear()
+                    run("xcrun", "simctl", "shutdown", device)
+                    run("xcrun", "simctl", "bootstatus", device, "-b")
+                    injecting.set()
         success_path.write_text(json.dumps({
             "platform": args.platform, "device": device, "session": session,
             "phases_passed": phases_passed,
