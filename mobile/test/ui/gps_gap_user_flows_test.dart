@@ -58,6 +58,19 @@ Finder intervalButtons() => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('an interval explains where tracking stopped and resumed and how to verify mileage', (tester) async {
+    final controller = FakeMileageController()
+      ..records = [gapTrip('route', count: 1)]
+      ..gapRecords = gapFixture('route', count: 1);
+    await openApp(tester, controller);
+    await openGapReview(tester);
+    await tapVisible(tester, find.byKey(const Key('gap-expand-route')));
+    await tapVisible(tester, find.byKey(const Key('gap-review-route-gap-0')));
+    expect(find.text('Last reliable location before the gap'), findsOneWidget);
+    expect(find.text('First reliable location after the gap'), findsOneWidget);
+    expect(find.textContaining('odometer'), findsOneWidget);
+  });
+
   testWidgets(
     '500 old gaps cannot bury the trip log or mutate review history',
     (tester) async {
