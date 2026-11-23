@@ -666,10 +666,12 @@ class MileageStore {
           tx, gap.tripId, gap.startedAt, before: true,
         );
         final end = gap.endedAt;
-        final after = end == null ? null : await _nearestAcceptedFix(
-          tx, gap.tripId, end, before: false,
-          inclusive: before?.capturedAt.isAtSameMomentAs(end) != true,
-        );
+        final after = end == null
+            ? null
+            : await _nearestAcceptedFix(
+                tx, gap.tripId, end, before: false,
+                inclusive: before?.capturedAt.isAtSameMomentAs(end) != true,
+              );
         return (before: before, after: after);
       });
 
@@ -686,24 +688,37 @@ class MileageStore {
     // Walk the trip/time index in bounded pages until we find an accepted fix.
     const pageSize = 32;
     while (true) {
+      final continuation = cursorTime == null
+          ? ''
+          : 'AND (captured_at, rowid) $comparison (?, ?) ';
       final rows = await tx.rawQuery(
         'SELECT rowid AS seq, captured_at, json, result FROM native_records '
-        'WHERE trip_id = ? AND captured_at $bound ? '
-        "${cursorTime == null ? '' : 'AND (captured_at, rowid) $comparison (?, ?) '}"
+        'WHERE trip_id = ? AND captured_at $bound ? $continuation'
         'ORDER BY captured_at $direction, rowid $direction LIMIT $pageSize',
-        [tripId, boundary.millisecondsSinceEpoch, if (cursorTime != null) ...[cursorTime, cursorRow]],
+        [
+          tripId,
+          boundary.millisecondsSinceEpoch,
+          if (cursorTime != null) ...[cursorTime, cursorRow],
+        ],
       );
       for (final row in rows) {
         final result = _decode(row['result'] as String);
-        if (result['committed'] != true || result['ignoredReason'] != null) continue;
+        if (result['committed'] != true || result['ignoredReason'] != null) {
+          continue;
+        }
         final record = _decode(row['json'] as String);
         final accuracy = record['accuracyMeters'];
-        if (record['type'] != 'fix' || accuracy is! num ||
-            accuracy > maximumGpsAccuracyMeters) continue;
+        if (record['type'] != 'fix' ||
+            accuracy is! num ||
+            accuracy > maximumGpsAccuracyMeters) {
+          continue;
+        }
         return GpsPoint(
           id: record['id'] as String,
           tripId: tripId,
-          capturedAt: DateTime.fromMillisecondsSinceEpoch(row['captured_at'] as int, isUtc: true),
+          capturedAt: DateTime.fromMillisecondsSinceEpoch(
+            row['captured_at'] as int, isUtc: true,
+          ),
           latitude: (record['latitude'] as num).toDouble(),
           longitude: (record['longitude'] as num).toDouble(),
           accuracyMeters: accuracy.toDouble(),

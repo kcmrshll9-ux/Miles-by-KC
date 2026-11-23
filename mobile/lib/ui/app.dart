@@ -894,7 +894,7 @@ class _MilesHomeState extends State<MilesHome> {
             const SizedBox(height: 12),
             _GapLocationsView(gap: gap, controller: controller),
             const Divider(height: 24),
-            if (trip != null)
+            if (trip != null && trip.source == TripSource.gps)
               Text('GPS recorded for the whole trip: ${trip.measuredMiles.toStringAsFixed(2)} mi.'),
             const Text(
               'Check these locations and times against your driving history. To verify mileage, use vehicle odometer readings from the start and end of the whole trip, or a dated record covering the same drive. The two pins alone cannot tell you how far you drove.',
