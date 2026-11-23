@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101923">
+  <title>Privacy &amp; data handling — Miles by KC</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="app-header"><a class="brand" href="/#settings" aria-label="Miles by KC settings"><img src="/static/icon.svg" width="32" height="32" alt=""><span>Miles by KC<small>Business mileage &amp; trip records</small></span></a></header>
+  <main>
+    <div class="page-heading"><p class="eyebrow">YOUR DATA</p><h1>Privacy &amp; data handling</h1><p class="muted">For the current local browser app. Updated November 14, 2026.</p></div>
+    <section class="card"><h2>What gets saved</h2><p>While tracking is enabled, the app records location, capture time, GPS accuracy and reported speed. Your trips include mileage, places, purpose, classification, review status, vehicle and any corrections.</p><p>Driver name and vehicle details are optional report settings. Original trip values and changes are retained in an audit history.</p></section>
+    <section class="card"><h2>On this device</h2><p>Records are stored in the local mileage database. GPS fixes waiting to reach the server stay in this browser’s storage. The app has no account, advertising SDK, analytics script or automatic cloud sync.</p><p>The server listens only on this device. The database and downloads are not encrypted by this app; use your phone’s lock and keep backups private.</p><p>The app cannot guarantee browser GPS while the screen is locked or another app is open. Gaps need review.</p></section>
+    <section class="card"><h2>Optional place lookup</h2><p>Place-name lookup is off by default. If you turn it on, report generation may send trip endpoint coordinates to OpenStreetMap’s Nominatim service. That service also sees normal network information, such as your IP address. Place names are approximate and cached locally.</p><p>You can enter places yourself instead. Turning lookup off stops future lookups; it cannot recall data already sent.</p><a class="text-link" href="https://osmfoundation.org/wiki/Privacy_Policy" target="_blank" rel="noopener noreferrer">OpenStreetMap privacy policy ↗</a></section>
+    <section class="card"><h2>Reports, backups and support</h2><p>PDFs, CSV files and database backups are copies you control. They may contain private location history. A database backup includes saved records and audit history, but not GPS captures still waiting in the browser.</p><p>In the supported Hermes workspace, the app may ask the on-device Hermes service to save a PDF in Downloads. Hermes capability credentials are excluded from project source and database backups.</p><p>The optional Buy Me a Coffee button opens an external website. No trip information is included in that link. The external site manages its own cookies and payment details; tipping does not unlock app features.</p><a class="text-link" href="https://buymeacoffee.com/privacy-policy" target="_blank" rel="noopener noreferrer">Buy Me a Coffee privacy policy ↗</a></section>
+    <section class="card"><h2>Retention and deletion</h2><p>Records remain until you remove their database. Deleting a trip from the log is recoverable: it is excluded from ordinary lists and totals, while the database retains it and its audit history.</p><p>For complete erasure, stop the server and remove its database and related SQLite files, generated reports and backup copies. Clear this site’s browser data to remove its cached interface and queued fixes. Clearing browser data loses any fixes that have not reached the server.</p><p>Removing the home-screen app alone may leave Hermes files and downloads intact. Deleting a trip does not erase exported copies you have already saved or shared.</p></section>
+    <section class="callout"><strong>Before a public Android release</strong><p>This is the data-handling notice for the current personal app. A public release still needs a published developer privacy contact, a public policy URL and disclosures checked against the final Android implementation.</p></section>
+    <a class="button secondary full" href="/#settings">Back to Settings</a>
+  </main>
+</body>
+</html>

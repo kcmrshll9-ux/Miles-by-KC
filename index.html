@@ -1,83 +1,85 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="/manifest.json">
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<title>Uber Miles</title>
-<link rel="stylesheet" href="/static/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101923">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <title>Miles by KC — Business mileage &amp; trip records</title>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-  <div class="brand"><img src="/static/icon.svg" alt="" width="22" height="22"> Uber Miles <span id="gpsdot" class="dot grey"></span></div>
-  <div id="gpsmsg" class="gpsmsg"></div>
-</header>
-<main>
-  <section class="shiftbox">
-    <button id="shiftbtn" class="bigbtn start">Start Uber shift</button>
-    <div id="shiftinfo" class="shiftinfo hidden"></div>
-  </section>
-
-  <section id="gapbox" class="card hidden">
-    <h2>Unmeasured drive gaps</h2>
-    <div id="gaplist"></div>
-    <div class="hint">Detected when the tab froze while the phone was moving (GPS re-sent a cached fix).
-    Miles are estimated from device speed — <b>Record</b> the ones that were real Uber drives, <b>✕</b> the rest.</div>
-  </section>
-
-  <section class="stats">
-    <div class="stat"><b id="stToday">0.00</b><span>Today (mi)</span></div>
-    <div class="stat"><b id="stMonth">0.00</b><span>This month (mi)</span></div>
-    <div class="stat"><b id="stOdo">0.00</b><span>Phone odometer (mi)</span></div>
-  </section>
-
-  <section class="card">
-    <label class="toggle"><input type="checkbox" id="autoDetect"> Auto-start shifts when driving</label>
-    <div class="hint">Auto-start approximates an Uber session: opens when you sustain ~7&nbsp;mph+, closes after ~4&nbsp;min idle. Manual Start/Stop always wins. Re-label anything that isn't Uber.</div>
-  </section>
-
-  <section class="card">
-    <h2>Trips</h2>
-    <div id="trips"></div>
-    <details class="manual">
-      <summary>+ Add trip manually (car odometer)</summary>
-      <div class="mform">
-        <input id="mDate" type="date">
-        <input id="mStart" type="number" step="0.1" placeholder="Start odometer (mi)">
-        <input id="mEnd" type="number" step="0.1" placeholder="End odometer (mi)">
-        <select id="mLabel"><option>Uber</option><option>Personal</option><option>Other</option></select>
-        <input id="mNotes" placeholder="Purpose / notes">
-        <button id="mAdd" class="smallbtn">Add</button>
-      </div>
-    </details>
-  </section>
-
-  <section class="card">
-    <h2>PDF export — IRS-style mileage log</h2>
-    <div class="exportrow">
-      <select id="monthSel"></select>
-      <button id="pdfBtn" class="smallbtn">Generate PDF</button>
-    </div>
-    <div id="pdfout"></div>
-    <div class="hint">PDFs land in <code>mileage/pdfs/</code> in the shared workspace (visible from the phone's Files app and LAN).</div>
-  </section>
-
-  <section class="card">
-    <h2>Settings</h2>
-    <div class="srow"><label>Driver name</label><input id="setDriver" placeholder="For the PDF header"></div>
-    <div class="srow"><label>Vehicle</label><input id="setVehicle" placeholder="e.g. 2019 Toyota Camry"></div>
-    <div class="srow"><label>IRS rate ($/mi)</label><input id="setRate" type="number" step="0.01"></div>
-    <div class="hint">By default the PDF applies the official IRS business rate for each trip's date
-    (2026: 72.5¢ Jan–Jun, 76¢ Jul–Dec). Editing the rate above overrides it for all trips.</div>
-  </section>
-
-  <footer>Keep this app (or Chrome) open while driving so GPS keeps recording. Add it to your home screen for best results.</footer>
-</main>
-<script src="/static/app.js"></script>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="app-header">
+    <a class="brand" href="#track" aria-label="Miles by KC home"><img src="/static/icon.svg" alt="" width="32" height="32"><span>Miles by KC<small>Business mileage &amp; trip records</small></span></a>
+    <span id="connectionBadge" class="status-pill"><span class="dot"></span><span id="connectionText">Connecting</span></span>
+  </header>
+  <main id="main" tabindex="-1">
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <section id="panel-track" class="panel" aria-labelledby="trackTitle">
+      <div class="page-heading"><p class="eyebrow" id="todayLabel">YOUR DAY ON THE ROAD</p><h1 id="trackTitle">Ready when you are.</h1><p class="muted">A clear record of every business mile.</p></div>
+      <section class="drive-card" aria-label="Current trip">
+        <div class="drive-top"><span id="driveStatus" class="eyebrow">NO ACTIVE SHIFT</span><span id="driveTimer" class="muted">Start before you drive</span></div>
+        <div class="distance"><strong id="activeMiles">0.00</strong><span>miles this shift</span></div>
+        <button id="shiftbtn" type="button" class="button primary drive-button" disabled><span id="shiftIcon" aria-hidden="true">▶</span><span id="shiftLabel">Start shift</span></button>
+        <p class="drive-caption" id="shiftCaption">Tap before you drive. Review after you park.</p>
+        <button id="resumeGps" type="button" class="button secondary full" hidden>Resume GPS on this phone</button>
+      </section>
+      <div id="trackingAlert" class="callout warning" role="status" hidden></div>
+      <section class="card tracking-health" aria-labelledby="trackingHeading">
+        <div class="section-title"><h2 id="trackingHeading">Tracking status</h2><button id="retryGps" type="button" class="text-button" hidden>Retry GPS</button></div>
+        <dl class="health-list"><div><dt>GPS</dt><dd id="gpsStatus">Paused</dd></div><div><dt>Accuracy</dt><dd id="gpsAccuracy">—</dd></div><div><dt>Saved on phone</dt><dd id="queueStatus">0 pending</dd></div></dl>
+        <p id="gpsDetail" class="hint">Location starts when you start a shift or enable drive detection.</p>
+      </section>
+      <div class="stats"><section class="stat"><span>Today · business</span><strong><span id="stToday">0.00</span> <small>mi</small></strong></section><section class="stat"><span>This month · business</span><strong><span id="stMonth">0.00</span> <small>mi</small></strong></section></div>
+      <p class="hint center">Totals include completed, reviewed business trips.</p>
+      <button id="reviewLink" type="button" class="review-banner" hidden><span><strong id="reviewCount">Trips need review</strong><small>Check purpose, places, and classification</small></span><span aria-hidden="true">→</span></button>
+      <section class="card"><label class="switch-row" for="autoDetect"><span><strong>Detect drives to review</strong><small>Automatic trips begin as unclassified.</small></span><input id="autoDetect" type="checkbox" role="switch"></label><p class="hint">Detection does not determine whether a drive is deductible. Personal and commuting miles stay separate.</p></section>
+      <aside class="callout"><strong>Keep this app visible while driving.</strong><p>Locking the screen or switching apps can interrupt browser GPS. Check for gaps afterward. Set up your trip while parked.</p><p id="wakeStatus" class="hint">Screen wake lock is available only while this page is visible.</p></aside>
+    </section>
+    <section id="panel-trips" class="panel" aria-labelledby="tripsTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">YOUR RECORDS</p><h1 id="tripsTitle">Trip log</h1><p class="muted">Review the details while they’re fresh.</p></div>
+      <button id="showManual" type="button" class="button secondary full">＋ Add a trip from your odometer</button>
+      <button id="undoDelete" type="button" class="button secondary full" hidden>Undo last trip deletion</button>
+      <section id="manualCard" class="card" hidden aria-labelledby="manualTitle">
+        <div class="section-title"><h2 id="manualTitle">Add a manual trip</h2><button id="closeManual" type="button" class="text-button">Close</button></div>
+        <form id="manualForm">
+          <div class="form-grid"><label>Date<input id="mDate" type="date" required></label><label>Classification<select id="mLabel"><option value="Uber">Uber business</option><option value="Business">Other business</option><option value="Personal">Personal</option><option value="Commute">Commute</option><option value="Unclassified">Unclassified</option></select></label><label>Vehicle odometer start (mi)<input id="mStart" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 42180.5" required></label><label>Vehicle odometer end (mi)<input id="mEnd" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 42215.0" required></label><label>From<input id="mFrom" type="text" maxlength="240" autocomplete="off" placeholder="Starting place"></label><label>To<input id="mTo" type="text" maxlength="240" autocomplete="off" placeholder="Destination or route"></label><label class="span-2">Business purpose / notes<textarea id="mNotes" rows="2" maxlength="2000" placeholder="What was this drive for?"></textarea></label></div>
+          <p id="manualDistance" class="hint">Enter readings from the vehicle’s dashboard odometer.</p><p id="manualError" class="field-error" role="alert" hidden></p><button id="mAdd" class="button primary full" type="submit">Save trip</button>
+        </form>
+      </section>
+      <div class="filters"><label>Show<select id="tripFilter"><option value="">All trips</option><option value="review">Needs review</option><option value="Uber">Uber business</option><option value="Business">Other business</option><option value="Personal">Personal</option><option value="Commute">Commute</option></select></label><button id="refreshTrips" class="button secondary" type="button">Refresh</button></div>
+      <section id="gapbox" class="card warning" hidden><h2>Tracking gaps</h2><p class="hint">These intervals are not measured miles. Check your trip records, then correct the existing trip or add a separate manual trip only when it is missing.</p><div id="gaplist"></div></section>
+      <div id="trips" class="trip-list" aria-live="polite"><p class="empty-state">Loading your trips…</p></div><button id="moreTrips" type="button" class="button secondary full" hidden>Load more trips</button>
+    </section>
+    <section id="panel-reports" class="panel" aria-labelledby="reportsTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">READY FOR YOUR RECORDS</p><h1 id="reportsTitle">Reports &amp; backup</h1><p class="muted">Take your mileage log with you.</p></div>
+      <section class="card"><h2>Mileage report</h2><label>Period<select id="reportPeriod"><option value="month">This month</option><option value="lastmonth">Last month</option><option value="year">This year</option><option value="lastyear">Last year</option><option value="custom">Custom dates</option></select></label><div class="form-grid dates"><label>From<input id="reportFrom" type="date" required></label><label>Through<input id="reportTo" type="date" required></label></div><p id="reportZone" class="hint"></p><div class="form-grid"><button id="pdfBtn" type="button" class="button primary">Create PDF</button><button id="csvBtn" type="button" class="button secondary">Download CSV</button></div><div id="reportOutput" class="report-output" role="status" aria-live="polite"></div></section>
+      <aside class="callout"><strong>Review first, export second.</strong><p>Only completed, reviewed Uber or other business trips contribute to the deduction estimate. Personal, commuting, and unclassified miles are excluded. An estimate is not a tax filing.</p><p class="hint">Keep supporting records and annual vehicle odometer readings. GPS distance is not your vehicle’s odometer.</p></aside>
+      <section class="card"><div class="section-title"><h2>Protect your records</h2><span class="tag">LOCAL DATA</span></div><p class="muted">Save a database backup regularly and before changing phones or updating this app.</p><a id="backupBtn" class="button secondary full" href="/api/backup" download>Download database backup</a><p class="hint">Contains private mileage and location history. Keep the file somewhere you trust. A CSV report does not replace a full backup.</p><p id="backupStatus" class="hint"></p></section>
+    </section>
+    <section id="panel-settings" class="panel" aria-labelledby="settingsTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">MAKE IT YOURS</p><h1 id="settingsTitle">Settings</h1><p class="muted">Your vehicle, your records, your choice.</p></div>
+      <form id="settingsForm" class="card"><h2>Driver &amp; vehicle</h2><label>Driver name<input id="setDriver" type="text" maxlength="120" autocomplete="name" placeholder="Name on your reports"></label><label>Vehicle<input id="setVehicle" type="text" maxlength="120" placeholder="e.g. 2019 Toyota Camry · plate 123ABC"></label><label>Record time zone<select id="setTimezone"></select></label><p class="hint">Used for trip dates and report boundaries, including daylight saving time.</p><h2 class="subheading">Deduction estimate</h2><label>Rate method<select id="setRateMode"><option value="auto">Official rate for each trip date</option><option value="manual">Use a custom rate for all trips</option></select></label><label id="manualRateLabel" hidden>Custom rate ($ per mile)<input id="setRate" type="number" inputmode="decimal" min="0" max="10" step="0.001"></label><p id="rateHelp" class="hint"></p><h2 class="subheading">Location privacy</h2><label class="switch-row" for="setGeocode"><span><strong>Look up approximate place names</strong><small>Optional reverse geocoding</small></span><input id="setGeocode" type="checkbox" role="switch"></label><p class="hint">When enabled, report generation may send trip endpoint coordinates to OpenStreetMap’s Nominatim service. Leave off to enter place names yourself without sending coordinates.</p><p id="settingsError" class="field-error" role="alert" hidden></p><button id="saveSettings" type="submit" class="button primary full">Save settings</button></form>
+      <section class="card"><h2>Buffered GPS fixes</h2><p id="queueDetail" class="muted">No fixes waiting to sync.</p><button id="exportQueue" type="button" class="button secondary full">Download buffered fixes</button><p class="hint">If a fix cannot be accepted, it stays here for review. Downloading does not add miles to your log.</p></section>
+      <section id="supportCard" class="card support-card" hidden><span class="support-cup" aria-hidden="true">☕</span><h2>Built for the miles ahead.</h2><p class="muted">If Miles by KC helps you, you can support KC’s work. Always optional. No features are unlocked by tipping.</p><a id="supportButton" class="button coffee full" target="_blank" rel="noopener noreferrer">Buy me a coffee <span aria-hidden="true">↗</span></a><p class="hint">Opens Buy Me a Coffee in your browser.</p></section>
+      <section class="card"><h2>About Miles by KC</h2><p class="muted">A personal mileage log that runs locally through Hermes. This version is a browser app; reliable screen-off tracking needs a native Android service.</p><p class="hint">Independent software. Not affiliated with Uber or the IRS. Classify trips based on their actual purpose.</p><a class="text-link" href="/privacy.html">Privacy &amp; data handling</a></section>
+    </section>
+  </main>
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button type="button" data-panel="track" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 18-8-4-8 4 8-18Z"/></svg><span>Track</span></button>
+    <button type="button" data-panel="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>Trips <span id="navReview" class="nav-count" hidden></span></span></button>
+    <button type="button" data-panel="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/></svg><span>Reports</span></button>
+    <button type="button" data-panel="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg><span>Settings</span></button>
+  </nav>
+  <dialog id="locationDialog" aria-labelledby="locationTitle"><h2 id="locationTitle">Allow mileage tracking?</h2><p>Miles by KC records precise location, time, accuracy, and speed while tracking. Fixes are stored in this browser and the local mileage database.</p><p>Keep this page visible. Android may stop browser GPS when the screen is locked or another app is open.</p><p class="hint">Place-name lookup is off unless you enable it in Settings. Start and stop tracking while parked.</p><div class="dialog-actions"><button id="cancelLocation" type="button" class="button secondary">Not now</button><button id="allowLocation" type="button" class="button primary">Allow tracking</button></div></dialog>
+  <noscript><p class="callout">JavaScript is required to record mileage and use this app.</p></noscript>
+  <script src="/static/mileage-core.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

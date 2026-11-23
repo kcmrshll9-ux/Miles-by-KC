@@ -1,11 +1,13 @@
 {
-  "name": "Uber Miles",
-  "short_name": "Uber Miles",
-  "description": "Phone-tracked mileage for Uber taxes with PDF export",
+  "name": "Miles by KC",
+  "short_name": "Miles by KC",
+  "description": "Business mileage & trip records. Local trip review, PDF and CSV reports, and backups.",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f1115",
-  "theme_color": "#0f1115",
+  "background_color": "#101923",
+  "theme_color": "#101923",
   "icons": [
     { "src": "/static/icons/icon-192.png", "type": "image/png", "sizes": "192x192" },
     { "src": "/static/icons/icon-512.png", "type": "image/png", "sizes": "512x512" },
