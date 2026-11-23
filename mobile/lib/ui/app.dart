@@ -892,8 +892,16 @@ class _MilesHomeState extends State<MilesHome> {
             const SizedBox(height: 12),
             Text(gap.reason),
             const SizedBox(height: 12),
+            _GapLocationsView(gap: gap, controller: controller),
+            const Divider(height: 24),
+            if (trip != null)
+              Text('GPS recorded for the whole trip: ${trip.measuredMiles.toStringAsFixed(2)} mi.'),
             const Text(
-              'If mileage is missing, edit the affected trip and enter its verified total plus the supporting reason. Dismiss only if you checked your records and no correction is needed.',
+              'Check these locations and times against your driving history. To verify mileage, use vehicle odometer readings from the start and end of the whole trip, or a dated record covering the same drive. The two pins alone cannot tell you how far you drove.',
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Choose “Edit affected trip” and turn on “Correct the total miles” to enter your evidence. Keep the gap for review if the distance is still uncertain.',
             ),
           ],
         ),
@@ -948,6 +956,79 @@ class _MilesHomeState extends State<MilesHome> {
       }
     }
   }
+}
+
+class _GapLocationsView extends StatefulWidget {
+  const _GapLocationsView({required this.gap, required this.controller});
+  final MileageGap gap;
+  final MileageController controller;
+
+  @override
+  State<_GapLocationsView> createState() => _GapLocationsViewState();
+}
+
+class _GapLocationsViewState extends State<_GapLocationsView> {
+  late Future<GapLocations> _locations = widget.controller.gapLocations(widget.gap);
+  String? _mapError;
+
+  Widget _endpoint(String title, GpsPoint? point, String unavailable) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        if (point == null)
+          Text(unavailable)
+        else ...[
+          Text('${_gapTimestamp(point.capturedAt)} · accuracy ±${point.accuracyMeters.ceil()} m'),
+          SelectableText('${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'),
+          TextButton(
+            onPressed: () async {
+              try {
+                await widget.controller.openGapLocation(point);
+              } catch (_) {
+                if (mounted) setState(() => _mapError = 'The map could not open. Copy the coordinates above to look up the location.');
+              }
+            },
+            child: const Text('Open in Google Maps'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<GapLocations>(
+    future: _locations,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Saved locations could not be read.'),
+            TextButton(
+              onPressed: () => setState(() => _locations = widget.controller.gapLocations(widget.gap)),
+              child: const Text('Try again'),
+            ),
+          ],
+        );
+      }
+      final locations = snapshot.data;
+      if (locations == null) return const Text('Checking saved locations…');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _endpoint('Last reliable location before the gap', locations.before,
+              'No reliable location was saved on or before the start of this gap.'),
+          const SizedBox(height: 12),
+          _endpoint('First reliable location after the gap', locations.after,
+              widget.gap.endedAt == null
+                  ? 'Tracking has no recorded resume time for this gap.'
+                  : 'No reliable location was saved on or after the end of this gap.'),
+          if (_mapError != null) Text(_mapError!),
+        ],
+      );
+    },
+  );
 }
 
 String _gapClock(DateTime value) {

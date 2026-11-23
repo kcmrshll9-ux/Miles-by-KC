@@ -45,6 +45,21 @@ Trip sampleTrip({
 class FakeMileageController extends MileageController {
   List<Trip> records = [];
   List<MileageGap> gapRecords = [];
+  final locations = <String, GapLocations>{};
+  final locationRequests = <String>[];
+  GpsPoint? openedMapPoint;
+
+  @override
+  Future<GapLocations> gapLocations(MileageGap gap) async {
+    locationRequests.add(gap.id);
+    return locations[gap.id] ?? (before: null, after: null);
+  }
+
+  @override
+  Future<void> openGapLocation(GpsPoint point) async {
+    openedMapPoint = point;
+  }
+
   DriverSettings savedSettings = const DriverSettings(
     driverName: 'KC',
     vehicle: '2019 Toyota Camry',

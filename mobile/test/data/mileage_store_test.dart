@@ -103,6 +103,54 @@ void main() {
     });
   }
 
+  test('gap review finds accepted fixes even when neither added miles', () async {
+    final trip = await store.startTrip();
+    expect((await fix(trip, 1)).counted, isFalse);
+    expect((await fix(trip, 100, longitude: -118.99)).counted, isFalse);
+    final gap = (await store.listGaps(tripId: trip.id)).single;
+    final original = await backup();
+    final locations = await store.gapLocations(gap);
+    expect(locations.before?.id, 'fix-1');
+    expect(locations.after?.id, 'fix-100');
+    expect(locations.after?.longitude, -118.99);
+    expect(locations.before?.capturedAt, gap.startedAt);
+    expect(locations.after?.capturedAt, gap.endedAt);
+    final restored = await open('restored');
+    await restored.importBackup(encode(original));
+    expect((await restored.gapLocations(gap)).before?.id, 'fix-1');
+    expect((await backup())['trips'], original['trips']);
+    expect((await backup())['gaps'], original['gaps']);
+  });
+
+  test('gap lookup skips pages of rejected fixes, duplicate times and events', () async {
+    final trip = await store.startTrip();
+    await fix(trip, 1);
+    for (var i = 0; i < 38; i++) {
+      await fix(trip, 11, id: 'before-$i', accuracy: 99);
+      await fix(trip, 31, id: 'after-$i', accuracy: 99);
+    }
+    await nativeGap(trip, 12, 30, id: 'interrupted');
+    await fix(trip, 50);
+    MileageGap interval(int start, int? end) => MileageGap(
+      id: 'boundary',
+      tripId: trip.id,
+      startedAt: trip.startedAt.add(Duration(seconds: start)),
+      endedAt: end == null ? null : trip.startedAt.add(Duration(seconds: end)),
+      createdAt: now,
+      reason: 'Signal interrupted',
+    );
+    final locations = await store.gapLocations(interval(12, 30));
+    expect(locations.before?.id, 'fix-1');
+    expect(locations.after?.id, 'fix-50');
+    expect((await store.gapLocations(interval(0, 1))).before, isNull);
+    expect((await store.gapLocations(interval(50, 50))).after, isNull);
+    expect((await store.gapLocations(interval(1, null))).after, isNull);
+    await store.stopTrip();
+    final other = await store.startTrip();
+    await fix(other, 1, id: 'another-trip');
+    expect((await store.gapLocations(interval(50, 51))).after, isNull);
+  });
+
   test('117 isolated spikes leave zero gaps and preserve the measured route', () async {
     final trip = await store.startTrip();
     await fix(trip, 0);
