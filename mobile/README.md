@@ -33,6 +33,17 @@ by affected trip. The review screen shows each interval's local start/end time
 and reason, with a bounded number of trips and intervals per page. Your trip
 log remains reachable even when an older build saved hundreds of warnings.
 
+In 0.1.5, open an interval to see the closest reliable reading on either side.
+Each available reading shows its local time, coordinates and accuracy. Tap
+**Open in Google Maps** to locate that point. When one side has no saved
+reading, the review tells you which one is missing.
+
+To check the mileage, use records covering the whole trip. Choose **Edit
+affected trip**, turn on **Correct the total miles**, then tap **Verify with
+odometer**. Enter the trip's starting and ending readings to see the total
+and its difference from the recorded GPS miles. **Use total and readings**
+fills the correction fields for review. Save the trip to keep the correction.
+
 A warning means the app could not trust or measure part of the GPS sequence;
 it does not by itself prove how many miles were missed. When the shift is over,
 check the affected trip against your records. If you have a verified total,

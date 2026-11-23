@@ -120,6 +120,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const SizedBox(height: 16),
               const Text(
+                'When you tap “Open in Google Maps” in a GPS gap, Google Maps receives the coordinates of the point you choose.',
+                style: TextStyle(height: 1.5),
+              ),
+              const SizedBox(height: 16),
+              const Text(
                 'The app does not apply its own database or backup encryption. Use your phone’s screen lock and keep exported files private. Sharing sends only the file you explicitly choose to the destination you select.',
                 style: TextStyle(height: 1.5),
               ),
@@ -336,7 +341,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'Miles by KC',
-                  applicationVersion: '0.1.4',
+                  applicationVersion: '0.1.5',
                 ),
                 icon: const Icon(Icons.description_outlined),
                 label: const Text('Open-source licenses'),

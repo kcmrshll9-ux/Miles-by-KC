@@ -483,6 +483,8 @@ class GpsPoint {
   };
 }
 
+typedef GapLocations = ({GpsPoint? before, GpsPoint? after});
+
 class MileageGap {
   const MileageGap({
     required this.id,

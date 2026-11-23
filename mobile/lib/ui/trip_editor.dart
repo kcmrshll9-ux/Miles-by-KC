@@ -101,6 +101,71 @@ class _TripEditorState extends State<TripEditor> {
     return null;
   }
 
+  Future<void> _verifyWithOdometer() async {
+    var startText = '', endText = '';
+    final measured = widget.trip!.measuredMiles;
+    final readings = await showDialog<({String total, String reason})>(
+      context: context,
+      builder: (context) => StatefulBuilder(builder: (context, update) {
+        final start = double.tryParse(startText.trim());
+        final end = double.tryParse(endText.trim());
+        final total = start != null && end != null && start.isFinite &&
+            end.isFinite && start >= 0 && end >= start && end - start <= 5000
+            ? end - start : null;
+        final difference = total == null ? null : total - measured;
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('Verify with odometer'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Use readings from the start and end of this whole trip.'),
+              TextField(
+                key: const Key('verify-odometer-start'),
+                decoration: const InputDecoration(labelText: 'Starting odometer (mi)'),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (value) => update(() => startText = value),
+              ),
+              TextField(
+                key: const Key('verify-odometer-end'),
+                decoration: const InputDecoration(labelText: 'Ending odometer (mi)'),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (value) => update(() => endText = value),
+              ),
+              const SizedBox(height: 12),
+              Text('GPS recorded ${measured.toStringAsFixed(2)} mi.'),
+              if (total != null && difference != null) ...[
+                Text('Verified whole-trip total: ${total.toStringAsFixed(2)} mi'),
+                Text(difference.abs() < .005
+                    ? 'Matches the recorded GPS mileage.'
+                    : '${difference.abs().toStringAsFixed(2)} mi ${difference > 0 ? 'more' : 'less'} than GPS across the whole trip.'),
+              ] else if (startText.isNotEmpty && endText.isNotEmpty)
+                const Text('Use nonnegative readings in order, up to 5,000 miles apart.'),
+              if (_reason.text.trim().isNotEmpty)
+                const Text('Using these readings replaces the correction reason in the editor.'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: total == null ? null : () => Navigator.pop(context, (
+                total: total.toStringAsFixed(2),
+                reason: 'Vehicle odometer for the whole trip: ${startText.trim()} to ${endText.trim()} mi.',
+              )),
+              child: const Text('Use total and readings'),
+            ),
+          ],
+        );
+      }),
+    );
+    if (!mounted || readings == null) return;
+    setState(() {
+      _corrected.text = readings.total;
+      _reason.text = readings.reason;
+    });
+  }
+
   String? _businessRequired(String? value) =>
       !_isNew &&
           _reviewed &&
@@ -448,6 +513,11 @@ class _TripEditorState extends State<TripEditor> {
                               }),
                       ),
                       if (_correcting) ...[
+                        if (trip?.source == TripSource.gps)
+                          OutlinedButton(
+                            onPressed: _saving ? null : _verifyWithOdometer,
+                            child: const Text('Verify with odometer'),
+                          ),
                         const SizedBox(height: 12),
                         TextFormField(
                           key: const Key('corrected-miles'),

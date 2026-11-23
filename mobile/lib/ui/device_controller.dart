@@ -339,6 +339,20 @@ class DeviceMileageController extends MileageController
   Future<void> restoreTrip(String id) => _action(() => store.restoreTrip(id));
   @override
   Future<void> dismissGap(String id) => _action(() => store.dismissGap(id));
+
+  @override
+  Future<GapLocations> gapLocations(MileageGap gap) => store.gapLocations(gap);
+
+  @override
+  Future<void> openGapLocation(GpsPoint point) async {
+    final map = Uri.https('www.google.com', '/maps/search/', {
+      'api': '1',
+      'query': '${point.latitude},${point.longitude}',
+    });
+    if (!await launchUrl(map, mode: LaunchMode.externalApplication)) {
+      throw const MileageException('Could not open the map. Use the coordinates shown here.');
+    }
+  }
   @override
   Future<void> saveSettings(DriverSettings value) =>
       _action(() => store.saveSettings(value));

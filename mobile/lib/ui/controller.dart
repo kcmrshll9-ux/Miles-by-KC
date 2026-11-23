@@ -112,6 +112,8 @@ abstract class MileageController extends ChangeNotifier {
   Future<void> deleteTrip(String id);
   Future<void> restoreTrip(String id);
   Future<void> dismissGap(String id);
+  Future<GapLocations> gapLocations(MileageGap gap);
+  Future<void> openGapLocation(GpsPoint point);
   Future<void> saveSettings(DriverSettings value);
   Future<ShareReceipt> shareReport(
     ReportFormat format,

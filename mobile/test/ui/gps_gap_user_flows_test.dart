@@ -58,6 +58,59 @@ Finder intervalButtons() => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('an interval explains where tracking stopped and resumed and how to verify mileage', (tester) async {
+    final controller = FakeMileageController()
+      ..records = [gapTrip('route', count: 1)]
+      ..gapRecords = gapFixture('route', count: 1);
+    final gap = controller.gapRecords.single;
+    final resumed = GpsPoint(
+      id: 'resumed', tripId: 'route', capturedAt: gap.endedAt!,
+      latitude: 36.25, longitude: -119.75, accuracyMeters: 8,
+    );
+    controller.locations[gap.id] = (before: null, after: resumed);
+    await openApp(tester, controller);
+    await openGapReview(tester);
+    await tapVisible(tester, find.byKey(const Key('gap-expand-route')));
+    expect(controller.locationRequests, isEmpty);
+    await tapVisible(tester, find.byKey(const Key('gap-review-route-gap-0')));
+    expect(find.text('Last reliable location before the gap'), findsOneWidget);
+    expect(find.text('First reliable location after the gap'), findsOneWidget);
+    expect(find.textContaining('No reliable location was saved on or before'), findsOneWidget);
+    expect(find.text('36.25000, -119.75000'), findsOneWidget);
+    expect(find.textContaining('08:00:30 · accuracy ±8 m'), findsOneWidget);
+    expect(controller.locationRequests, [gap.id]);
+    expect(controller.openedMapPoint, isNull);
+    await tapVisible(tester, find.text('Open in Google Maps'));
+    expect(controller.openedMapPoint, same(resumed));
+    expect(find.textContaining('odometer'), findsOneWidget);
+  });
+
+  testWidgets('odometer verification compares the whole trip and saves only on confirmation', (tester) async {
+    final controller = FakeMileageController()
+      ..records = [gapTrip('route', count: 1)]
+      ..gapRecords = gapFixture('route', count: 1);
+    await openApp(tester, controller);
+    await openGapReview(tester);
+    await tapVisible(tester, find.byKey(const Key('gap-expand-route')));
+    await tapVisible(tester, find.byKey(const Key('gap-review-route-gap-0')));
+    await tapVisible(tester, find.text('Edit affected trip'));
+    await tapVisible(tester, find.text('Correct the total miles'));
+    await tapVisible(tester, find.text('Verify with odometer'));
+    await enter(tester, 'verify-odometer-start', '200');
+    await enter(tester, 'verify-odometer-end', '199');
+    final use = find.widgetWithText(FilledButton, 'Use total and readings');
+    expect(tester.widget<FilledButton>(use).onPressed, isNull);
+    await enter(tester, 'verify-odometer-end', '240.25');
+    expect(find.text('Verified whole-trip total: 40.25 mi'), findsOneWidget);
+    expect(find.text('5.75 mi more than GPS across the whole trip.'), findsOneWidget);
+    await tapVisible(tester, use);
+    expect(controller.lastReview, isNull);
+    await tapVisible(tester, find.byKey(const Key('save-trip')));
+    expect(controller.lastReview!.correctedMiles, 40.25);
+    expect(controller.lastReview!.correctionReason, contains('200 to 240.25 mi'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     '500 old gaps cannot bury the trip log or mutate review history',
     (tester) async {
