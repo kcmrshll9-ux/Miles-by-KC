@@ -2,8 +2,11 @@
 
 **Business mileage & trip records**
 
-**Miles by KC is the renamed Uber Miles project.** Development continues in the
-original repository with its existing code and history.
+This repository brings the Uber Miles app and the Miles by KC Android downloads
+together. The native phone app lives in [mobile/](mobile/README.md). The
+[downloads folder](downloads/README.md) contains installation instructions,
+release notes, previews, and the historical publishing tools. The links below
+open the existing public Android release.
 
 A phone-focused mileage log for independent rideshare drivers. Record a driving
 session, review its business purpose and route, enter vehicle-odometer trips when
