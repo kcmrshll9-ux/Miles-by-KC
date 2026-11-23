@@ -19,7 +19,7 @@ import threading
 import time
 import urllib.request
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -859,7 +859,7 @@ class Handler(BaseHTTPRequestHandler):
             destination = os.path.join(directory,"mileage-backup.db")
             # SQLite's online backup API includes a consistent snapshot; raw
             # file copying can lose uncheckpointed transactions.
-            with LOCK, db() as source, sqlite3.connect(destination) as target:
+            with LOCK, db() as source, closing(sqlite3.connect(destination)) as target:
                 source.backup(target)
             with open(destination,"rb") as fh:
                 body = fh.read()

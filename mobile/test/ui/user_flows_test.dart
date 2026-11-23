@@ -252,6 +252,40 @@ void main() {
     },
   );
 
+  testWidgets('cross-year verification follows the selected classification', (tester) async {
+    final controller = FakeMileageController()..records = [
+      sampleTrip(source: TripSource.gps, reviewed: false).withValues({
+        'date': '2025-12-31', 'endDate': '2026-01-01',
+        'startedAt': '2025-12-31T23:50:00.000Z', 'endedAt': '2026-01-01T00:10:00.000Z',
+      }),
+    ];
+    await openApp(tester, controller);
+    await tab(tester, 'Trips');
+    final edit = find.byKey(const Key('edit-trip-1'));
+    await reveal(tester, edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final check = find.byKey(const Key('mark-reviewed'));
+    await reveal(tester, check);
+    expect(tester.widget<CheckboxListTile>(check).onChanged, isNull);
+    final category = find.byKey(const Key('trip-category'));
+    await reveal(tester, category);
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Personal').last);
+    await tester.pumpAndSettle();
+    await reveal(tester, check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('save-trip'));
+    await reveal(tester, save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(controller.lastReview!.category, TripCategory.personal);
+    expect(controller.records.single.reviewRequired, isFalse);
+    expect(controller.records.single.eligibleForTax, isFalse);
+  });
+
   testWidgets('review saves a verified zero-mile correction with its reason', (
     tester,
   ) async {

@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -352,7 +353,7 @@ class MileageTests(unittest.TestCase):
         self.assertEqual(200,status)
         path = os.path.join(self.directory.name,"backup.db")
         Path(path).write_bytes(backup)
-        with sqlite3.connect(path) as c:
+        with closing(sqlite3.connect(path)) as c:
             self.assertEqual("ok",c.execute("PRAGMA integrity_check").fetchone()[0])
             self.assertEqual(1,c.execute("SELECT COUNT(*) FROM shifts").fetchone()[0])
             self.assertEqual(1,c.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0])

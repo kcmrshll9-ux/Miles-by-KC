@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Native capture is deliberately independent of Flutter's visible screen.
@@ -169,9 +170,19 @@ class NativeTracker implements TrackerPlatform {
 
   @override
   Future<TrackerStatus> status() async {
+    final isPhone = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     try {
-      return await _statusCall('status');
+      final result = await _statusCall('status');
+      if (isPhone && result.platform == 'unsupported') {
+        throw StateError('The phone recorder returned an unknown platform.');
+      }
+      return result;
     } on MissingPluginException {
+      if (isPhone) {
+        throw StateError('The phone recorder is unavailable. Please retry.');
+      }
       return const TrackerStatus(
         interruptionReason:
             'Native location tracking needs an Android or iPhone build.',

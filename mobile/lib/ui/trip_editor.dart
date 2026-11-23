@@ -32,6 +32,9 @@ class _TripEditorState extends State<TripEditor> {
   String? _error;
   bool get _isNew => widget.trip == null;
   bool get _wasCorrected => widget.trip?.correctedMiles != null;
+  bool get _reopensGaps => _wasCorrected && !_correcting &&
+      widget.controller.gaps.any((gap) =>
+          gap.tripId == widget.trip!.id && gap.status == GapStatus.resolved);
 
   @override
   void initState() {
@@ -50,7 +53,7 @@ class _TripEditorState extends State<TripEditor> {
       text: trip?.vehicle ?? widget.controller.settings.vehicle,
     );
     _corrected = TextEditingController(
-      text: trip?.correctedMiles?.toStringAsFixed(2) ?? '',
+      text: trip?.correctedMiles?.toString() ?? '',
     );
     _reason = TextEditingController(text: trip?.correctionReason ?? '');
     _category = trip?.category ?? TripCategory.uber;
@@ -290,7 +293,7 @@ class _TripEditorState extends State<TripEditor> {
                       style: const TextStyle(color: appMuted, height: 1.5),
                     ),
                     const SizedBox(height: 23),
-                    if (trip?.taxBoundaryReview == true)
+                    if (trip?.needsDatedSplit(_category) == true)
                       const NoticeCard(
                         title: 'Split this record before tax reporting',
                         warning: true,
@@ -331,6 +334,9 @@ class _TripEditorState extends State<TripEditor> {
                           ? null
                           : (value) => setState(() {
                               _category = value!;
+                              if (trip?.needsDatedSplit(_category) == true) {
+                                _reviewed = false;
+                              }
                               _dirty = true;
                             }),
                     ),
@@ -437,6 +443,7 @@ class _TripEditorState extends State<TripEditor> {
                             ? null
                             : (value) => setState(() {
                                 _correcting = value;
+                                if (_reopensGaps) _reviewed = false;
                                 _dirty = true;
                               }),
                       ),
@@ -488,11 +495,14 @@ class _TripEditorState extends State<TripEditor> {
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
                         title: const Text('I verified this trip'),
-                        subtitle: const Text(
-                          'Classification, places, purpose, and mileage are correct.',
+                        subtitle: Text(
+                          _reopensGaps
+                              ? 'Removing the verified total reopens its GPS gaps for review.'
+                              : 'Classification, places, purpose, and mileage are correct.',
                         ),
                         value: _reviewed,
-                        onChanged: _saving || trip?.taxBoundaryReview == true
+                        onChanged: _saving || _reopensGaps ||
+                                trip?.needsDatedSplit(_category) == true
                             ? null
                             : (value) => setState(() {
                                 _reviewed = value!;

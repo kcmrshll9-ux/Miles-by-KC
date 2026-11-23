@@ -7,6 +7,7 @@ import 'package:miles_by_kc/data/mileage_store.dart';
 import 'package:miles_by_kc/platform/native_tracker.dart';
 import 'package:miles_by_kc/ui/controller.dart';
 import 'package:miles_by_kc/ui/device_controller.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class NativeCaptureFake implements TrackerPlatform {
@@ -163,6 +164,32 @@ void main() {
         longitude: longitude,
         accuracyMeters: 5,
       );
+
+  test('backup waits for a confirmed recorder and includes queued evidence once', () async {
+    final shared = <List<dynamic>>[];
+    controller.dispose();
+    controller = DeviceMileageController(store, native, shareFiles: (params) async {
+      final bytes = await params.files!.single.readAsBytes();
+      shared.add((jsonDecode(utf8.decode(bytes)) as Map)['records'] as List);
+      return ShareResult(params.files!.single.name, ShareResultStatus.success);
+    });
+    final trip = await store.startTrip();
+    now = now.add(const Duration(seconds: 10));
+    native.queue.add(point(trip, 1));
+    native.statusFailure = 'Recorder unavailable';
+    await controller.initialize();
+    await expectLater(controller.shareBackup(), throwsStateError);
+    expect(shared, isEmpty);
+    expect(native.acknowledged, isEmpty);
+    native.statusFailure = null;
+    await controller.shareBackup();
+    await controller.shareBackup();
+    expect(native.acknowledged, ['fix-1']);
+    expect(shared.length, 2);
+    for (final records in shared) {
+      expect(records.single['record']['id'], 'fix-1');
+    }
+  });
 
   test(
     'native storage failure leaves manual ledger accessible on launch',

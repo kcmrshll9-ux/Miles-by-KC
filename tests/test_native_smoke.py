@@ -193,6 +193,23 @@ class NativeSmokeOrchestrationTests(unittest.TestCase):
             self.assertTrue(all(len(entry["stdout"]) == 2048 for entry in evidence["entries"]))
             self.assertEqual(evidence["commands_accepted"], 0)
 
+    def test_setup_failure_replaces_previous_success_before_device_discovery(self):
+        evidence = self.mobile / "test-output"
+        evidence.mkdir()
+        previous = evidence / "android-native-smoke.json"
+        previous.write_text('{"phases_passed":["capture","recover"]}')
+        with patch.object(smoke, "run", return_value=subprocess.CompletedProcess([], 0, stdout="")), \
+                patch.object(sys, "argv", [str(SCRIPT), "android"]):
+            with self.assertRaisesRegex(SystemExit, "emulator is required"):
+                smoke.main()
+        self.assertFalse(previous.exists())
+        result = json.loads((evidence / "android-native-injection.json").read_text())
+        self.assertEqual(result["outcome"], "failed")
+        self.assertEqual(result["stage"], "setup")
+        self.assertEqual(result["phases_passed"], [])
+        self.assertIsNone(result["device"])
+        self.assertIn("emulator is required", result["failure"]["message"])
+
     def test_failed_driver_retains_diagnostics_and_never_writes_success(self):
         self.prepare()
         evidence = self.mobile / "test-output"

@@ -868,6 +868,62 @@ void main() {
     },
   );
 
+  test('withdrawing a correction reopens only its resolved gaps across reload', () async {
+    final trip = await store.startTrip();
+    await fix(trip, 0);
+    await fix(trip, 20, latitude: 36.001);
+    await nativeGap(trip, 1, 3, id: 'earlier-event');
+    await nativeGap(trip, 12, 15, id: 'later-event');
+    await store.stopTrip();
+    final dismissed = (await store.listGaps()).first.id;
+    await store.dismissGap(dismissed);
+    final corrected = await store.updateTrip(trip.id, purpose: 'Rideshare',
+      startPlace: 'Office', endPlace: 'Airport', correctedMiles: 12,
+      correctionReason: 'Dashboard reading', reviewed: true);
+    expect(corrected.eligibleForTax, isTrue);
+    final legacy = await backup();
+    final legacyTrip = (legacy['trips'] as List).single as Map;
+    legacyTrip['correctedMiles'] = null;
+    final changed = await store.updateTrip(trip.id, clearCorrection: true,
+      correctionReason: 'Vehicle reading withdrawn', reviewed: true);
+    expect(changed.unresolvedGapCount, 1);
+    expect(changed.reviewed, isFalse);
+    await store.close();
+    store = await open('main');
+    final saved = (await store.listTrips()).single;
+    final gaps = await store.listGaps();
+    expect(gaps.singleWhere((g) => g.id == dismissed).status, GapStatus.dismissed);
+    expect(gaps.singleWhere((g) => g.id != dismissed).status, GapStatus.open);
+    expect(saved.gpsMeters, corrected.gpsMeters);
+    expect(buildMileageSummary([saved], from: DateTime(2026),
+      to: DateTime(2026, 12, 31)).reviewedBusinessMiles, 0);
+
+    final restored = await open('legacy-import');
+    expect((await restored.importBackup(encode(legacy))).addedTrips, 1);
+    expect((await restored.listTrips()).single.reviewRequired, isTrue);
+    final repeat = await restored.importBackup(encode(legacy));
+    expect(repeat.conflicts, isEmpty);
+    expect((await restored.listGaps()).where((g) => g.isOpen), hasLength(1));
+
+    // Recreate a previously installed ledger with the withdrawn correction.
+    await store.close();
+    final db = await databaseFactoryFfi.openDatabase('${directory.path}/main.db');
+    await db.delete('settings', where: 'key = ?', whereArgs: ['reviewEvidenceV2']);
+    await db.update('trips', {'json': jsonEncode(legacyTrip)}, where: 'id = ?', whereArgs: [trip.id]);
+    for (final row in legacy['gaps'] as List) {
+      await db.update('gaps', {'status': row['status'], 'json': jsonEncode(row)},
+        where: 'id = ?', whereArgs: [row['id']]);
+    }
+    await db.close();
+    store = await open('main');
+    expect((await store.listTrips()).single.reviewed, isFalse);
+    expect((await store.listGaps()).where((g) => g.isOpen), hasLength(1));
+    await store.close();
+    store = await open('main');
+    final audit = (await backup())['audit'] as List;
+    expect(audit.where((a) => a['action'] == 'correction_gaps_reopened'), hasLength(1));
+  });
+
   test('soft deletion and restore keep evidence and audit', () async {
     final trip = await manual();
     await store.updateTrip(trip.id, reviewed: true);
