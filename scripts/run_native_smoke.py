@@ -18,6 +18,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -202,6 +203,138 @@ def android_failure_diagnostics(device: str) -> dict:
             for name, arguments in commands.items()}
 
 
+class SmokeEvidence:
+    """Record the current invocation, including failures before device discovery."""
+
+    def __init__(self, platform, session):
+        self.platform = platform
+        self.session = session
+        self.device = None
+        self.journal = None
+        self.phases = []
+        self.stage = "setup"
+        directory = MOBILE / "test-output"
+        directory.mkdir(exist_ok=True)
+        self.success = directory / f"{platform}-native-smoke.json"
+        self.injection = directory / f"{platform}-native-injection.json"
+        self.diagnostics = directory / f"{platform}-native-failure-diagnostics.json"
+        self.success.unlink(missing_ok=True)
+        self.diagnostics.unlink(missing_ok=True)
+        self.record("running")
+
+    @staticmethod
+    def write(path, document):
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False,
+                                         encoding="utf-8") as stream:
+            pending = Path(stream.name)
+            try:
+                json.dump(document, stream, indent=2)
+                stream.write("\n")
+            except BaseException:
+                stream.close()
+                pending.unlink(missing_ok=True)
+                raise
+        try:
+            pending.replace(path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+    def record(self, outcome, error=None):
+        result = {"platform": self.platform, "device": self.device, "session": self.session,
+                  "physical_device": False, "stage": self.stage, "phases_passed": self.phases}
+        stats = self.journal.snapshot() if self.journal else {}
+        failure = None if error is None else {"type": type(error).__name__, "message": str(error)[:4096]}
+        self.write(self.injection, {**result, **stats, "schema_version": 1,
+                                    "outcome": outcome, "failure": failure})
+        if error is not None and self.device and self.platform == "android":
+            self.write(self.diagnostics, android_failure_diagnostics(self.device))
+        if outcome == "passed":
+            self.write(self.success, {**result, "synthetic_location_commands_accepted":
+                                      stats["commands_accepted"]})
+
+
+def prepare_device(platform, requested_device, binaries, evidence):
+    if platform == "android":
+        listing = run("adb", "devices", capture=True).stdout.splitlines()
+        candidates = [line.split()[0] for line in listing
+                      if line.startswith("emulator-") and line.endswith("\tdevice")]
+        device = requested_device or (candidates[0] if candidates else "")
+        if device not in candidates:
+            raise SystemExit("A running Android emulator is required; physical devices are refused.")
+        evidence.device = device
+        package = ANDROID_PACKAGE
+        initial_apk = binaries.get("capture", MOBILE / "build/app/outputs/flutter-apk/app-debug.apk")
+        run("adb", "-s", device, "install", "-t", "-r", str(initial_apk))
+        for permission in ("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS"):
+            run("adb", "-s", device, "shell", "pm", "grant", package, "android.permission." + permission)
+        run("adb", "-s", device, "shell", "cmd", "location", "set-location-enabled", "true")
+    else:
+        devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "--json", capture=True).stdout)
+        candidates = [d for runtime, group in sorted(devices["devices"].items(), reverse=True)
+                      if "iOS" in runtime for d in group
+                      if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
+        chosen = next((d for d in candidates if d["udid"] == requested_device), None) if requested_device else next(iter(candidates), None)
+        if not chosen:
+            raise SystemExit("An available iPhone simulator is required.")
+        device = chosen["udid"]
+        evidence.device = device
+        package = "com.kcmrshll9.milesbykc"
+        if chosen["state"] != "Booted":
+            run("xcrun", "simctl", "boot", device)
+        run("xcrun", "simctl", "bootstatus", device, "-b")
+        run("xcrun", "simctl", "install", device, str(MOBILE / "build/ios/iphonesimulator/Runner.app"))
+        run("xcrun", "simctl", "privacy", device, "grant", "location", package)
+    return device, package
+
+
+def run_phases(platform, device, package, binaries, evidence):
+    session = evidence.session
+    journal = evidence.journal = InjectionJournal(platform, device)
+    stop = threading.Event()
+
+    injecting = threading.Event()
+    injecting.set()
+
+    def locations():
+        index = 1
+        while not stop.is_set():
+            if injecting.is_set():
+                journal.inject(index)
+                index += 1
+            stop.wait(2)
+
+    worker = None
+    try:
+        # One explicit readiness check, not a retry of the native assertions.
+        # Requiring console acceptance avoids launching a test with a known
+        # broken injector; the native 50-second fresh-fix checks remain intact.
+        evidence.stage = "location readiness"
+        if not journal.inject(0):
+            raise RuntimeError("No verified simulator location command acceptance. "
+                               "See the native-injection diagnostic artifact; no native phase was started.")
+        worker = threading.Thread(target=locations, daemon=True)
+        worker.start()
+        for phase in PHASES:
+            evidence.stage = phase
+            run(*drive_command(device, phase, session, binaries.get(phase)), timeout=900)
+            evidence.phases.append(phase)
+            if phase == "capture":
+                # Explicit process death, with native SQLite and permissions retained.
+                if platform == "android":
+                    run("adb", "-s", device, "shell", "am", "force-stop", package)
+                else:
+                    # Restart the same simulator. Its data container survives, while
+                    # the recording process and the prior debugger connection do not.
+                    injecting.clear()
+                    run("xcrun", "simctl", "shutdown", device)
+                    run("xcrun", "simctl", "bootstatus", device, "-b")
+                    injecting.set()
+    finally:
+        stop.set()
+        if worker is not None:
+            worker.join(timeout=12)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=("android", "ios"))
@@ -218,111 +351,21 @@ def main():
     if args.prepare_android_apks:
         prepare_android_apks(session)
         return
-    binaries = {}
-    if args.use_prebuilt_android:
-        session, binaries = prepared_android_apks()
-    if args.platform == "android":
-        listing = run("adb", "devices", capture=True).stdout.splitlines()
-        candidates = [line.split()[0] for line in listing
-                      if line.startswith("emulator-") and line.endswith("\tdevice")]
-        device = args.device or (candidates[0] if candidates else "")
-        if device not in candidates:
-            raise SystemExit("A running Android emulator is required; physical devices are refused.")
-        package = ANDROID_PACKAGE
-        initial_apk = binaries.get("capture", MOBILE / "build/app/outputs/flutter-apk/app-debug.apk")
-        run("adb", "-s", device, "install", "-t", "-r", str(initial_apk))
-        for permission in ("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS"):
-            run("adb", "-s", device, "shell", "pm", "grant", package, "android.permission." + permission)
-        run("adb", "-s", device, "shell", "cmd", "location", "set-location-enabled", "true")
-    else:
-        devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "--json", capture=True).stdout)
-        candidates = [d for runtime, group in sorted(devices["devices"].items(), reverse=True)
-                      if "iOS" in runtime for d in group
-                      if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
-        chosen = next((d for d in candidates if d["udid"] == args.device), None) if args.device else next(iter(candidates), None)
-        if not chosen:
-            raise SystemExit("An available iPhone simulator is required.")
-        device = chosen["udid"]
-        package = "com.kcmrshll9.milesbykc"
-        if chosen["state"] != "Booted":
-            run("xcrun", "simctl", "boot", device)
-        run("xcrun", "simctl", "bootstatus", device, "-b")
-        run("xcrun", "simctl", "install", device, str(MOBILE / "build/ios/iphonesimulator/Runner.app"))
-        run("xcrun", "simctl", "privacy", device, "grant", "location", package)
-
-    stop = threading.Event()
-    journal = InjectionJournal(args.platform, device)
-
-    injecting = threading.Event()
-    injecting.set()
-
-    def locations():
-        index = 1
-        while not stop.is_set():
-            if injecting.is_set():
-                journal.inject(index)
-                index += 1
-            stop.wait(2)
-
-    evidence = MOBILE / "test-output"
-    evidence.mkdir(exist_ok=True)
-    success_path = evidence / f"{args.platform}-native-smoke.json"
-    success_path.unlink(missing_ok=True)
-    failure_path = evidence / f"{args.platform}-native-failure-diagnostics.json"
-    failure_path.unlink(missing_ok=True)
-    worker = None
-    phases_passed = []
-    failure = None
+    evidence = SmokeEvidence(args.platform, session)
     try:
-        # One explicit readiness check, not a retry of the native assertions.
-        # Requiring console acceptance avoids launching a test with a known
-        # broken injector; the native 50-second fresh-fix checks remain intact.
-        if not journal.inject(0):
-            raise RuntimeError("No verified simulator location command acceptance. "
-                               "See the native-injection diagnostic artifact; no native phase was started.")
-        worker = threading.Thread(target=locations, daemon=True)
-        worker.start()
-        for phase in PHASES:
-            run(*drive_command(device, phase, session, binaries.get(phase)), timeout=900)
-            phases_passed.append(phase)
-            if phase == "capture":
-                # Explicit process death, with native SQLite and permissions retained.
-                if args.platform == "android":
-                    run("adb", "-s", device, "shell", "am", "force-stop", package)
-                else:
-                    # Restart the same simulator. Its data container survives, while
-                    # the recording process and the prior debugger connection do not.
-                    injecting.clear()
-                    run("xcrun", "simctl", "shutdown", device)
-                    run("xcrun", "simctl", "bootstatus", device, "-b")
-                    injecting.set()
-        success_path.write_text(json.dumps({
-            "platform": args.platform, "device": device, "session": session,
-            "phases_passed": phases_passed,
-            "synthetic_location_commands_accepted": journal.snapshot()["commands_accepted"],
-            "physical_device": False,
-        }, indent=2) + "\n")
+        binaries = {}
+        if args.use_prebuilt_android:
+            evidence.session, binaries = prepared_android_apks()
+        device, package = prepare_device(args.platform, args.device, binaries, evidence)
+        run_phases(args.platform, device, package, binaries, evidence)
+        evidence.stage = "complete"
+        evidence.record("passed")
     except BaseException as error:
-        failure = {"type": type(error).__name__, "message": str(error)[:4096]}
-        raise
-    finally:
-        stop.set()
-        if worker is not None:
-            worker.join(timeout=12)
-        # Keep command timing/output even when flutter drive fails. Diagnostic
-        # collection must never replace the original failed driver exception.
         try:
-            (evidence / f"{args.platform}-native-injection.json").write_text(json.dumps({
-                "schema_version": 1, "platform": args.platform, "device": device,
-                "session": session, "physical_device": False, "phases_passed": phases_passed,
-                "failure": failure, **journal.snapshot(),
-            }, indent=2) + "\n")
-            if failure is not None and args.platform == "android":
-                failure_path.write_text(json.dumps(android_failure_diagnostics(device), indent=2) + "\n")
+            evidence.record("failed", error)
         except Exception as diagnostic_error:
-            if failure is None:
-                raise
-            print(f"Could not retain all native failure diagnostics: {diagnostic_error}", file=sys.stderr, flush=True)
+            print(f"Could not retain all native failure diagnostics: {diagnostic_error}", file=sys.stderr)
+        raise
 
 
 if __name__ == "__main__":

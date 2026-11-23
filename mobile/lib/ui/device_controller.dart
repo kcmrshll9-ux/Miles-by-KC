@@ -16,10 +16,15 @@ import 'report_document.dart';
 
 class DeviceMileageController extends MileageController
     with WidgetsBindingObserver {
-  DeviceMileageController(this.store, this.platform);
+  DeviceMileageController(
+    this.store,
+    this.platform, {
+    Future<ShareResult> Function(ShareParams)? shareFiles,
+  }) : _shareFiles = shareFiles ?? SharePlus.instance.share;
 
   final MileageStore store;
   final TrackerPlatform platform;
+  final Future<ShareResult> Function(ShareParams) _shareFiles;
   List<Trip> _trips = const [];
   List<MileageGap> _gaps = const [];
   DriverSettings _settings = const DriverSettings();
@@ -64,10 +69,7 @@ class DeviceMileageController extends MileageController
   Future<void> initialize() async {
     await _loadStore();
     try {
-      await _readStatus();
-      if (_tracker.platform != 'unsupported') {
-        await _drainNative();
-      }
+      await _syncPendingCaptures();
       await _readStatus();
     } catch (error) {
       // Native storage or permission failures must not hide the manual ledger.
@@ -175,8 +177,7 @@ class DeviceMileageController extends MileageController
     if (_refreshFlight != null) return _refreshFlight!;
     final future = () async {
       try {
-        await _readStatus();
-        if (_tracker.platform != 'unsupported') await _drainNative();
+        await _syncPendingCaptures();
         await _loadStore();
         await _readStatus();
       } catch (error) {
@@ -365,7 +366,7 @@ class DeviceMileageController extends MileageController
     String mime,
     Rect? origin,
   ) async {
-    final result = await SharePlus.instance.share(
+    final result = await _shareFiles(
       ShareParams(
         files: [XFile.fromData(bytes, mimeType: mime, name: name)],
         fileNameOverrides: [name],
@@ -386,7 +387,7 @@ class DeviceMileageController extends MileageController
     DateTime to, {
     Rect? shareOrigin,
   }) => _action(() async {
-    await _drainIfSupported();
+    await _syncPendingCaptures();
     final name =
         'Miles-by-KC-Mileage-${shortDate(from)}-to-${shortDate(to)}.${format.name}';
     return _share(
@@ -397,13 +398,14 @@ class DeviceMileageController extends MileageController
     );
   });
 
-  Future<void> _drainIfSupported() async {
-    if (_tracker.platform != 'unsupported') await _drainNative();
+  Future<void> _syncPendingCaptures() async {
+    final status = await _readStatus();
+    if (status.platform != 'unsupported') await _drainNative();
   }
 
   @override
   Future<ShareReceipt> shareBackup({Rect? shareOrigin}) => _action(() async {
-    await _drainIfSupported();
+    await _syncPendingCaptures();
     final bytes = await store.exportBackup();
     return _share(
       bytes,

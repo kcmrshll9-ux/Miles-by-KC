@@ -83,7 +83,7 @@ MileageSummary buildMileageSummary(
     if (trip.reviewRequired) reviews++;
     final exclusion = trip.isActive
         ? 'Active trip'
-        : trip.taxBoundaryReview && trip.isBusiness
+        : trip.needsDatedSplit(trip.category)
         ? 'Split at tax year or rate boundary'
         : trip.unresolvedGapCount > 0
         ? 'Unresolved GPS gap'

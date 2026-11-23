@@ -64,7 +64,32 @@ class MileageStore {
         },
       ),
     );
-    return MileageStore._(database, now ?? DateTime.now);
+    final store = MileageStore._(database, now ?? DateTime.now);
+    try {
+      await database.transaction(store._repairLegacyReviewEvidence);
+      return store;
+    } catch (_) {
+      await store.close();
+      rethrow;
+    }
+  }
+
+  Future<void> _repairLegacyReviewEvidence(sql.Transaction tx) async {
+    const marker = 'reviewEvidenceV2';
+    if ((await tx.query('settings', where: 'key = ?', whereArgs: [marker])).isNotEmpty) {
+      return;
+    }
+    final rows = await tx.rawQuery(
+      'SELECT DISTINCT trip_id FROM gaps WHERE status = ?', [GapStatus.resolved.name],
+    );
+    for (final row in rows) {
+      final before = await _trip(tx, row['trip_id'] as String);
+      if (before == null || before.correctedMiles != null) continue;
+      final after = await _applyGapReview(tx, before);
+      await _saveTrip(tx, after);
+      await _audit(tx, 'correction_gaps_reopened', before: before, after: after);
+    }
+    await tx.insert('settings', {'key': marker, 'json': 'true'});
   }
 
   static Future<void> _verifyExistingLedger(
@@ -505,7 +530,8 @@ class MileageStore {
       if (reviewed != null) changes['reviewed'] = reviewed;
       changes['updatedAt'] = _now().toUtc().toIso8601String();
       var after = before.withValues(changes);
-      if (reviewed == true) {
+      if (clearCorrection) after = await _applyGapReview(tx, after);
+      if (after.reviewed && reviewed == true) {
         if (after.category == TripCategory.unclassified) {
           throw const MileageException(
             'Choose a trip category before marking it reviewed.',
@@ -521,7 +547,7 @@ class MileageStore {
             'This imported counter has an unverified distance source. Enter the verified TOTAL miles and the evidence used before marking it reviewed.',
           );
         }
-        if (after.isBusiness && after.taxBoundaryReview) {
+        if (after.needsDatedSplit(after.category)) {
           throw const MileageException(
             'This trip crosses a tax year or rate change. Replace it with separately verified manual records for each date.',
           );
@@ -532,17 +558,7 @@ class MileageStore {
               'Review the GPS gap first. Enter the verified TOTAL miles, or dismiss the gap after checking your records.',
             );
           }
-          final gaps = await _gaps(tx, tripId: id);
-          for (final gap in gaps.where((g) => g.isOpen)) {
-            await _saveGap(
-              tx,
-              MileageGap.fromJson({
-                ...gap.toJson(),
-                'status': GapStatus.resolved.name,
-              }),
-            );
-          }
-          after = after.withValues({'unresolvedGapCount': 0});
+          after = await _applyGapReview(tx, after);
         }
       }
       await _saveTrip(tx, after);
@@ -551,6 +567,19 @@ class MileageStore {
     });
     _notify();
     return result;
+  }
+
+  Future<Trip> _applyGapReview(sql.DatabaseExecutor tx, Trip trip) async {
+    var open = 0;
+    for (final gap in await _gaps(tx, tripId: trip.id)) {
+      final next = gap.forReview(trip);
+      if (next != gap) await _saveGap(tx, next);
+      if (next.isOpen) open++;
+    }
+    return trip.withValues({
+      'unresolvedGapCount': open,
+      'reviewed': trip.reviewed && open == 0,
+    });
   }
 
   Future<void> deleteTrip(String id) async {
@@ -1499,6 +1528,28 @@ class MileageStore {
       if (!tripIds.contains(record['sessionId']) &&
           result['ignoredReason'] != 'unknown_session') {
         throw const MileageException('A capture refers to a missing trip.');
+      }
+    }
+    // Older backups may retain a gap resolution after its correction was removed.
+    // Normalize before conflict comparisons so importing the same file is idempotent.
+    final tripsById = {for (final trip in trips) trip.id: trip};
+    final reopened = <String, int>{};
+    for (var i = 0; i < gaps.length; i++) {
+      final gap = gaps[i];
+      if (gap.status != GapStatus.resolved) continue;
+      final next = gap.forReview(tripsById[gap.tripId]!);
+      if (!next.isOpen) continue;
+      gaps[i] = next;
+      reopened.update(gap.tripId, (count) => count + 1, ifAbsent: () => 1);
+    }
+    for (var i = 0; i < trips.length; i++) {
+      final trip = trips[i];
+      final count = reopened[trip.id];
+      if (count != null) {
+        trips[i] = trip.withValues({
+          'unresolvedGapCount': trip.unresolvedGapCount + count,
+          'reviewed': false,
+        });
       }
     }
     final imported = await _database.transaction((tx) async {

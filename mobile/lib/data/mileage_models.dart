@@ -256,15 +256,16 @@ class Trip {
         standardMileageRate(first) != standardMileageRate(last);
   }
 
+  bool needsDatedSplit(TripCategory classification) =>
+      classification.isBusiness && taxBoundaryReview;
+
   bool get reviewRequired =>
       !reviewed ||
       isActive ||
       category == TripCategory.unclassified ||
       unresolvedGapCount > 0 ||
-      (isBusiness &&
-          (!hasBusinessDetails ||
-              taxBoundaryReview ||
-              requiresDistanceVerification));
+      needsDatedSplit(category) ||
+      (isBusiness && (!hasBusinessDetails || requiresDistanceVerification));
   bool get eligibleForTax =>
       !isDeleted && !isActive && isBusiness && !reviewRequired;
 
@@ -500,6 +501,15 @@ class MileageGap {
   final GapStatus status;
   final DateTime createdAt;
   bool get isOpen => status == GapStatus.open;
+  MileageGap forReview(Trip trip) {
+    if (status == GapStatus.resolved && trip.correctedMiles == null) {
+      return MileageGap.fromJson({...toJson(), 'status': GapStatus.open.name});
+    }
+    if (isOpen && trip.reviewed && trip.correctedMiles != null) {
+      return MileageGap.fromJson({...toJson(), 'status': GapStatus.resolved.name});
+    }
+    return this;
+  }
   Map<String, Object?> toJson() => {
     'id': id,
     'tripId': tripId,
