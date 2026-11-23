@@ -42,4 +42,6 @@ Original application copyright © 2026 KC. Third-party components retain their o
 
 ## Publishing history
 
-The publisher, tests, and workflow in this folder record how version 0.1.2 was released. The local Git branch `history/downloads/android-v0.1.3-test.4` preserves the workflow used for 0.1.3. The four original release tags point to their original downloads commits. The Android source commit for 0.1.3 is recorded in its release notes.
+The publisher, tests, and workflow in this folder record how version 0.1.2 was released. The Git branch `history/downloads/android-v0.1.3-test.4` preserves the workflow used for 0.1.3. The four original release tags point to their original downloads commits. The Android source commit for 0.1.3 is recorded in its release notes.
+
+For future Android versions, build and test in this private repository. Use a draft prerelease in `kcmrshll9-ux/miles-by-kc-downloads` for the verified installer, its SHA-256 checksum, and user-facing release notes. Verify the uploaded asset digest before publishing. Update the public download link after the release is available.

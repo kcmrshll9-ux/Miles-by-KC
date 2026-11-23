@@ -6,8 +6,8 @@ same repository. The first build evidence below used source:
 
 ## Completed baseline after the CI fixes
 
-[Native workflow run 43604905039](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43604905039)
-and [regression run 43604905046](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43604905046)
+[Native workflow run 43604905039](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43604905039)
+and [regression run 43604905046](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43604905046)
 both completed successfully at revision
 `ff4e5eec789045420d0f86a9f1875854d93217ef`.
 
@@ -27,8 +27,8 @@ physical-road, battery, system-share-sheet or locked-screen acceptance.
 The 0.1.1 change fixed the public APK's disabled support configuration and moved
 **Buy Me a Coffee** to the top of Settings. At revision
 `432263397c990c5c7b96a7fdc6161f406f08e895`,
-[native run 43609205279](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43609205279)
-and [regression run 43609205277](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43609205277)
+[native run 43609205279](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43609205279)
+and [regression run 43609205277](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43609205277)
 both completed successfully.
 
 - Flutter analysis was clean; the default suite passed 70 tests and the
@@ -48,10 +48,10 @@ revision and verification results.
 ## First 0.1.2 candidate: Android first-fix timeout
 
 At source `0e8425e3d81d7af1339b5beba4460677ae072de3`,
-[native run 43673788243](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43673788243)
+[native run 43673788243](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43673788243)
 passed Flutter analysis, all 83 Flutter tests, three additional direct-build
 support checks, Android APK/AAB compilation, both iOS builds, and iPhone simulator
-capture/recovery. [Regression run 43673788204](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43673788204)
+capture/recovery. [Regression run 43673788204](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43673788204)
 passed 46 Python and 14 JavaScript tests.
 
 The Android emulator booted and launched the real native-channel capture test.
@@ -96,8 +96,8 @@ as part of the verification record.
 
 ## First completed build run
 
-[Native workflow run 43595716794](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794)
-and [application regression run 43595716631](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716631)
+[Native workflow run 43595716794](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716794)
+and [application regression run 43595716631](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716631)
 were inspected after completion.
 
 | Evidence | Result |
@@ -119,8 +119,8 @@ run is not described as wholly successful.
 
 ## Second Android attempt: infrastructure interruption
 
-[Native workflow run 43602311084](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43602311084),
-[Android job 132469929302](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43602311084/job/132469929302),
+[Native workflow run 43602311084](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43602311084),
+[Android job 132469929302](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43602311084/job/132469929302),
 was inspected after it ended with a failure conclusion. Its log establishes:
 
 | UTC time on November 14 | Observed event |
@@ -191,11 +191,11 @@ actual Android native phases.
 
 ## Retained review artifacts
 
-- [Android test APK ZIP](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794/artifacts/14115181043)
-- [Android unsigned AAB ZIP](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794/artifacts/14114752096)
-- [iOS simulator and unsigned device app ZIPs](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794/artifacts/14115155006)
-- [iPhone native test evidence](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794/artifacts/14115080698)
-- [Flutter screenshots, reports and coverage](https://github.com/kcmrshll9-ux/uber-miles/actions/runs/43595716794/artifacts/14114680714)
+- [Android test APK ZIP](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716794/artifacts/14115181043)
+- [Android unsigned AAB ZIP](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716794/artifacts/14114752096)
+- [iOS simulator and unsigned device app ZIPs](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716794/artifacts/14115155006)
+- [iPhone native test evidence](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716794/artifacts/14115080698)
+- [Flutter screenshots, reports and coverage](https://github.com/kcmrshll9-ux/Miles-by-KC/actions/runs/43595716794/artifacts/14114680714)
 
 These artifacts require repository access and expire November 28, 2026. The APK
 is a debug-signed test app named **Miles by KC Test**, with a separate `.dev`

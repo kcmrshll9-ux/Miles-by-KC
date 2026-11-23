@@ -2,11 +2,11 @@
 
 **Business mileage & trip records**
 
-This repository brings the Uber Miles app and the Miles by KC Android downloads
-together. The native phone app lives in [mobile/](mobile/README.md). The
+This private repository contains the app source and Android release materials.
+The native app lives in [mobile/](mobile/README.md). The
 [downloads folder](downloads/README.md) contains installation instructions,
-release notes, previews, and the historical publishing tools. The links below
-open the existing public Android release.
+release notes, previews, and the historical publishing tools. Android users can
+download versioned installers from the [public releases page](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases).
 
 A phone-focused mileage log for independent rideshare drivers. Record a driving
 session, review its business purpose and route, enter vehicle-odometer trips when

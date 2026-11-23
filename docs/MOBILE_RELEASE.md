@@ -12,7 +12,7 @@ workflow actions, read-only workflow permissions and a narrow repository hygiene
 check for credentials and personal data. Build outputs and signing credentials
 are ignored by Git.
 
-The GitHub API now reports the [Protect main ruleset](https://github.com/kcmrshll9-ux/uber-miles/rules/27266958)
+The GitHub API now reports the [Protect main ruleset](https://github.com/kcmrshll9-ux/Miles-by-KC/rules/27266958)
 as **active**, and the default `main` branch reports `protected: true`. This
 observation supersedes the earlier pending owner-verification note. The ruleset
 requires pull requests, conversation resolution, up-to-date branches, and all
