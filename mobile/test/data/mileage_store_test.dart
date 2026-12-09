@@ -88,6 +88,7 @@ void main() {
     int startSeconds,
     int endSeconds, {
     required String id,
+    String event = 'gap',
   }) {
     final start = trip.startedAt.add(Duration(seconds: startSeconds));
     final end = trip.startedAt.add(Duration(seconds: endSeconds));
@@ -96,7 +97,7 @@ void main() {
       'id': id,
       'sessionId': trip.id,
       'type': 'event',
-      'event': 'gap',
+      'event': event,
       'timestampMs': end.millisecondsSinceEpoch,
       'gapStartTimestampMs': start.millisecondsSinceEpoch,
       'gapEndTimestampMs': end.millisecondsSinceEpoch,
@@ -108,6 +109,8 @@ void main() {
     expect((await fix(trip, 1)).counted, isFalse);
     expect((await fix(trip, 100, longitude: -118.99)).counted, isFalse);
     final gap = (await store.listGaps(tripId: trip.id)).single;
+    expect(gap.status, GapStatus.recovered);
+    expect((await store.activeTrip())!.unresolvedGapCount, 0);
     final original = await backup();
     final locations = await store.gapLocations(gap);
     expect(locations.before?.id, 'fix-1');
@@ -150,6 +153,109 @@ void main() {
     await fix(other, 1, id: 'another-trip');
     expect((await store.gapLocations(interval(50, 51))).after, isNull);
   });
+
+  test(
+    'a short native signal loss recovers without a correction or bridge',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      await fix(trip, 10, latitude: 36.0005);
+      final before = (await store.activeTrip())!.gpsMeters;
+      await nativeGap(trip, 10, 19, id: 'tunnel');
+      await fix(trip, 20, latitude: 36.1, accuracy: 150);
+      expect((await store.listGaps()).single.isOpen, isTrue);
+      await fix(trip, 22, latitude: 36.1);
+      expect((await store.activeTrip())!.gpsMeters, before);
+      await fix(trip, 30, latitude: 36.1005);
+      await nativeGap(trip, 10, 19, id: 'late-tunnel-event');
+      final gap = (await store.listGaps()).single;
+      expect(gap.status, GapStatus.recovered);
+      expect((await store.gapLocations(gap)).before?.id, 'fix-10');
+      expect((await store.gapLocations(gap)).after?.id, 'fix-22');
+      final ended = await store.stopTrip();
+      expect(ended.gpsMeters, greaterThan(before));
+      expect(ended.unresolvedGapCount, 0);
+      final reviewed = await store.updateTrip(
+        trip.id,
+        startPlace: 'Airport',
+        endPlace: 'Office',
+        purpose: 'Business trip',
+        reviewed: true,
+      );
+      expect(reviewed.reviewed, isTrue);
+      expect(reviewed.correctedMiles, isNull);
+    },
+  );
+
+  test(
+    'upgrade and old backup recognize only corroborated signal recoveries',
+    () async {
+      final trip = await store.startTrip();
+      await fix(trip, 0);
+      await nativeGap(trip, 0, 40, id: 'signal');
+      await fix(trip, 45, latitude: 36.1);
+      await fix(trip, 50, latitude: 36.1001);
+      await nativeGap(
+        trip,
+        50,
+        95,
+        id: 'permission',
+        event: 'permission_revoked',
+      );
+      await fix(trip, 100, latitude: 36.2);
+      final ended = await store.stopTrip();
+      final old = await backup();
+      final oldTrip = (old['trips'] as List).single;
+      oldTrip['unresolvedGapCount'] = 2;
+      final oldGaps = old['gaps'] as List;
+      for (final gap in oldGaps) {
+        gap['status'] = 'open';
+        gap['reason'] =
+            'GPS was interrupted or unavailable. Verify the whole interval.';
+      }
+
+      await store.close();
+      final db = await databaseFactoryFfi.openDatabase(
+        '${directory.path}/main.db',
+      );
+      await db.delete(
+        'settings',
+        where: 'key = ?',
+        whereArgs: ['recoveredSignalLossV1'],
+      );
+      await db.update(
+        'trips',
+        {'json': jsonEncode(oldTrip)},
+        where: 'id = ?',
+        whereArgs: [trip.id],
+      );
+      for (final gap in oldGaps) {
+        await db.update(
+          'gaps',
+          {'status': 'open', 'json': jsonEncode(gap)},
+          where: 'id = ?',
+          whereArgs: [gap['id']],
+        );
+      }
+      await db.close();
+      store = await open('main');
+      final target = await open('old-backup');
+      await target.importBackup(encode(old));
+      for (final ledger in [store, target]) {
+        final gaps = await ledger.listGaps();
+        expect(gaps.map((g) => g.status), [
+          GapStatus.recovered,
+          GapStatus.open,
+        ]);
+        expect((await ledger.listTrips()).single.unresolvedGapCount, 1);
+        expect((await ledger.listTrips()).single.gpsMeters, ended.gpsMeters);
+        expect((await ledger.gapLocations(gaps.first)).after?.id, 'fix-45');
+        final repeated = await ledger.importBackup(encode(old));
+        expect(repeated.conflicts, isEmpty);
+        expect(repeated.addedRecords, 0);
+      }
+    },
+  );
 
   test('117 isolated spikes leave zero gaps and preserve the measured route', () async {
     final trip = await store.startTrip();
@@ -202,7 +308,7 @@ void main() {
     await fix(trip, 124, latitude: 36.0011);
     await fix(trip, 126, latitude: 36.0012);
     final ended = await store.stopTrip();
-    expect(ended.unresolvedGapCount, 1);
+    expect(ended.unresolvedGapCount, 0);
     expect((await store.listGaps()).single.endedAt, trip.startedAt.add(const Duration(seconds: 124)));
     expect(ended.gpsMeters, closeTo(haversineMeters(36.0011, -119, 36.0012, -119), .001));
   });
@@ -260,6 +366,10 @@ void main() {
       await fix(trip, 590, latitude: 36.1);
       final separated = await store.listGaps(tripId: trip.id);
       expect(separated, hasLength(2));
+      expect(
+        separated.every((gap) => gap.status == GapStatus.recovered),
+        isTrue,
+      );
       expect(
         separated.first.endedAt,
         trip.startedAt.add(const Duration(seconds: 525)),
@@ -894,6 +1004,13 @@ void main() {
     () async {
       final trip = await store.startTrip();
       await fix(trip, 0);
+      await nativeGap(
+        trip,
+        5,
+        45,
+        id: 'permission-loss',
+        event: 'permission_revoked',
+      );
       await fix(trip, 600, latitude: 36.05);
       await store.stopTrip();
       final corrected = await store.updateTrip(
@@ -920,8 +1037,8 @@ void main() {
     final trip = await store.startTrip();
     await fix(trip, 0);
     await fix(trip, 20, latitude: 36.001);
-    await nativeGap(trip, 1, 3, id: 'earlier-event');
-    await nativeGap(trip, 12, 15, id: 'later-event');
+    await nativeGap(trip, 1, 3, id: 'earlier-event', event: 'storage_error');
+    await nativeGap(trip, 12, 15, id: 'later-event', event: 'interrupted');
     await store.stopTrip();
     final dismissed = (await store.listGaps()).first.id;
     await store.dismissGap(dismissed);
@@ -1145,7 +1262,8 @@ void main() {
     expect(result.addedRecords, 2);
     expect(result.addedGaps, 1);
     final restored = (await target.listTrips()).single;
-    expect(restored.unresolvedGapCount, 1);
+    expect(restored.unresolvedGapCount, 0);
+    expect((await target.listGaps()).single.status, GapStatus.recovered);
     expect(restored.reviewRequired, isTrue);
     expect(restored.gpsMeters, 0);
   });

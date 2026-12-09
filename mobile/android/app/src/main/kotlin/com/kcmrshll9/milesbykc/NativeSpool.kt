@@ -94,7 +94,7 @@ internal class NativeSpool private constructor(context: Context) : SQLiteOpenHel
         val uncoveredStart = maxOf(start, meta(db, "gap_recorded_through")?.toLongOrNull() ?: start)
         if (end - uncoveredStart > GAP_MS) {
             event(db, session, "gap", end,
-                "Location was not measured during this interval. Verify the trip against vehicle records.", uncoveredStart, end)
+                "GPS readings were unavailable during this interval.", uncoveredStart, end)
             put(db, "gap_recorded_through", end.toString())
         }
     }

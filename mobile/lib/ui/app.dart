@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/mileage_models.dart';
 import 'controller.dart';
+import 'gap_map.dart';
 import 'reports_page.dart';
 import 'settings_page.dart';
 import 'trip_editor.dart';
@@ -63,7 +64,7 @@ class _MilesHomeState extends State<MilesHome> {
               ),
               SizedBox(height: 14),
               Text(
-                'Use these controls while parked. The phone can still interrupt tracking; review any gaps before reporting.',
+                'Use these controls while parked. GPS recording continues automatically when a temporary loss of signal ends.',
               ),
             ],
           ),
@@ -351,6 +352,7 @@ class _MilesHomeState extends State<MilesHome> {
               )
               .inSeconds;
     final stale = status.running && (fixAge == null || fixAge > 30);
+    final gapsForReview = controller.gapsForReview;
     final accuracyPoor =
         status.lastAccuracyMeters != null &&
         status.lastAccuracyMeters! > maximumGpsAccuracyMeters;
@@ -630,12 +632,13 @@ class _MilesHomeState extends State<MilesHome> {
               style: TextStyle(color: appMuted, fontSize: 12),
             ),
           ),
-          if (controller.reviewCount > 0 || controller.openGaps.isNotEmpty)
+          if (controller.reviewCount > 0 || gapsForReview.isNotEmpty)
             NoticeCard(
               title: '${controller.reviewCount} trip(s) need review',
               warning: true,
-              message:
-                  '${controller.openGaps.length} GPS gap(s) remain unresolved. Check details and verified distance before reporting.',
+              message: gapsForReview.isEmpty
+                  ? 'Check the trip details before reporting.'
+                  : '${gapsForReview.length} GPS gap(s) remain unresolved. Check details and verified distance before reporting.',
               action: FilledButton.icon(
                 key: const Key('review-records'),
                 onPressed: _review,
@@ -669,8 +672,10 @@ class _MilesHomeState extends State<MilesHome> {
   );
 
   Widget _tripsPage() {
-    final openGaps = controller.openGaps;
+    final openGaps = controller.gapsForReview;
     final affectedTripIds = openGaps.map((gap) => gap.tripId).toSet();
+    final tripsWithSignalHistory =
+        controller.gaps.map((gap) => gap.tripId).toSet();
     final affectedTrips = affectedTripIds.length;
     final records =
         controller.trips
@@ -759,14 +764,22 @@ class _MilesHomeState extends State<MilesHome> {
                   : 'Start a shift or add a trip from your vehicle odometer.',
             ),
           for (final trip in records)
-            _tripCard(trip, hasGaps: affectedTripIds.contains(trip.id)),
+            _tripCard(
+              trip,
+              hasGaps: affectedTripIds.contains(trip.id),
+              hasSignalHistory: tripsWithSignalHistory.contains(trip.id),
+            ),
           const SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  Widget _tripCard(Trip trip, {required bool hasGaps}) => SurfaceCard(
+  Widget _tripCard(
+    Trip trip, {
+    required bool hasGaps,
+    required bool hasSignalHistory,
+  }) => SurfaceCard(
     key: Key('trip-card-${trip.id}'),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -816,7 +829,25 @@ class _MilesHomeState extends State<MilesHome> {
               : trip.purpose,
           style: const TextStyle(color: appMuted, fontSize: 13, height: 1.45),
         ),
-        if (trip.unresolvedGapCount > 0) ...[
+        if (hasSignalHistory && !trip.isDeleted) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: Key('trip-signal-map-${trip.id}'),
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('GPS signal map'),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (context) =>
+                    _TripSignalMapPage(controller: controller, trip: trip),
+              ),
+            ),
+          ),
+          const Text(
+            'Opening the map shares the viewed area with OpenStreetMap.',
+            style: TextStyle(color: appMuted, fontSize: 12),
+          ),
+        ],
+        if (!trip.isActive && trip.unresolvedGapCount > 0) ...[
           const SizedBox(height: 9),
           Text(
             '${trip.unresolvedGapCount} unresolved GPS ${trip.unresolvedGapCount == 1 ? "gap" : "gaps"}',
@@ -892,7 +923,10 @@ class _MilesHomeState extends State<MilesHome> {
             const SizedBox(height: 12),
             Text(gap.reason),
             const SizedBox(height: 12),
-            _GapLocationsView(gap: gap, controller: controller),
+            SizedBox(
+              width: double.maxFinite,
+              child: _GapLocationsView(gap: gap, controller: controller),
+            ),
             const Divider(height: 24),
             if (trip != null && trip.source == TripSource.gps)
               Text('GPS recorded for the whole trip: ${trip.measuredMiles.toStringAsFixed(2)} mi.'),
@@ -959,9 +993,15 @@ class _MilesHomeState extends State<MilesHome> {
 }
 
 class _GapLocationsView extends StatefulWidget {
-  const _GapLocationsView({required this.gap, required this.controller});
+  const _GapLocationsView({
+    required this.gap,
+    required this.controller,
+    this.loadStreetMap = false,
+    super.key,
+  });
   final MileageGap gap;
   final MileageController controller;
+  final bool loadStreetMap;
 
   @override
   State<_GapLocationsView> createState() => _GapLocationsViewState();
@@ -1017,6 +1057,14 @@ class _GapLocationsViewState extends State<_GapLocationsView> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (locations.before != null || locations.after != null) ...[
+            GapMap(
+              before: locations.before,
+              after: locations.after,
+              loadStreetMap: widget.loadStreetMap,
+            ),
+            const SizedBox(height: 16),
+          ],
           _endpoint('Last reliable location before the gap', locations.before,
               'No reliable location was saved on or before the start of this gap.'),
           const SizedBox(height: 12),
@@ -1050,6 +1098,89 @@ String _gapIntervalLabel(MileageGap gap) {
 String _gapTripTitle(Trip trip) =>
     '${trip.date} · ${categoryLabel(trip.category)}';
 
+class _TripSignalMapPage extends StatefulWidget {
+  const _TripSignalMapPage({required this.controller, required this.trip});
+
+  final MileageController controller;
+  final Trip trip;
+
+  @override
+  State<_TripSignalMapPage> createState() => _TripSignalMapPageState();
+}
+
+class _TripSignalMapPageState extends State<_TripSignalMapPage> {
+  String? _selectedId;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('GPS signal map')),
+    body: SafeArea(
+      top: false,
+      child: AnimatedBuilder(
+        animation: widget.controller,
+        builder: (context, _) {
+          final gaps = widget.controller.gaps
+              .where((gap) => gap.tripId == widget.trip.id)
+              .toList();
+          if (gaps.isEmpty) {
+            return const Center(child: Text('No saved signal intervals.'));
+          }
+          final index = gaps.indexWhere((gap) => gap.id == _selectedId);
+          final page = index < 0 ? 0 : index;
+          final gap = gaps[page];
+          final trip = widget.controller.trips.firstWhere(
+            (trip) => trip.id == gap.tripId,
+            orElse: () => widget.trip,
+          );
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(_gapTripTitle(trip)),
+              if (gaps.length > 1) ...[
+                const SizedBox(height: 12),
+                _GapPager(
+                  prefix: 'signal-map-interval',
+                  count: gaps.length,
+                  page: page,
+                  pageSize: 1,
+                  noun: 'Interval',
+                  onChanged: (next) =>
+                      setState(() => _selectedId = gaps[next].id),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                switch (gap.status) {
+                  GapStatus.recovered => 'GPS signal recovered',
+                  GapStatus.open when trip.isActive => 'Shift in progress',
+                  GapStatus.open => 'Recording interruption',
+                  GapStatus.resolved => 'Trip mileage verified',
+                  GapStatus.dismissed => 'Interval checked',
+                },
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text(_gapIntervalLabel(gap)),
+              const SizedBox(height: 8),
+              Text(
+                gap.status == GapStatus.recovered
+                    ? 'Recording resumed automatically. The missing section adds no estimated miles.'
+                    : gap.reason,
+              ),
+              const SizedBox(height: 16),
+              _GapLocationsView(
+                key: ValueKey((gap.id, gap.status, gap.startedAt, gap.endedAt)),
+                gap: gap,
+                controller: widget.controller,
+                loadStreetMap: true,
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
 class _GpsGapReviewPage extends StatefulWidget {
   const _GpsGapReviewPage({
     required this.controller,
@@ -1077,7 +1208,7 @@ class _GpsGapReviewPageState extends State<_GpsGapReviewPage> {
 
   List<MapEntry<String, List<MileageGap>>> _groups() {
     final grouped = <String, List<MileageGap>>{};
-    for (final gap in widget.controller.openGaps) {
+    for (final gap in widget.controller.gapsForReview) {
       (grouped[gap.tripId] ??= []).add(gap);
     }
     for (final gaps in grouped.values) {
@@ -1350,7 +1481,9 @@ class _GapPager extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        '$noun ${page * pageSize + 1}–${((page + 1) * pageSize).clamp(1, count)} of $count',
+        pageSize == 1
+            ? '$noun ${page + 1} of $count'
+            : '$noun ${page * pageSize + 1}–${((page + 1) * pageSize).clamp(1, count)} of $count',
         key: Key('$prefix-count'),
         textAlign: TextAlign.center,
         style: const TextStyle(color: appMuted, height: 1.4),

@@ -25,18 +25,20 @@ flagged and are never filled using guessed miles. Only completed, reviewed
 business records enter business totals. Deduction figures are estimates, not
 tax savings or a guarantee that an expense qualifies.
 
-## Reviewing GPS warnings
+## GPS signal loss
 
-In 0.1.2 and later, **Trips** shows one compact GPS-review summary instead of a
-long button for every interval. Tap **View GPS gaps** to review warnings grouped
-by affected trip. The review screen shows each interval's local start/end time
-and reason, with a bounded number of trips and intervals per page. Your trip
-log remains reachable even when an older build saved hundreds of warnings.
+When the phone regains a reliable GPS fix during a shift, the app resumes
+measuring automatically. A recovered signal loss stays in the trip's history
+and requires no mileage correction or dismissal. The GPS total includes the
+distance the phone could measure.
 
-In 0.1.5, open an interval to see the closest reliable reading on either side.
-Each available reading shows its local time, coordinates and accuracy. Tap
-**Open in Google Maps** to locate that point. When one side has no saved
-reading, the review tells you which one is missing.
+In **Trips**, tap **GPS signal map** on the affected trip. The map shows the
+last reliable fix before the loss and the first reliable fix after it together.
+Use the interval times to switch between separate outages. If the phone never
+recorded one of the endpoints, the app shows the available evidence.
+
+Recorder shutdowns and other unresolved interruptions still appear under
+**Trips → View GPS gaps**.
 
 To check the mileage, use records covering the whole trip. Choose **Edit
 affected trip**, turn on **Correct the total miles**, then tap **Verify with
@@ -51,8 +53,8 @@ enter it with its supporting correction reason. Dismiss an interval only after
 checking that no correction is needed. Opening the review screen does not
 resolve warnings or change mileage.
 
-Opening the updated app does not rewrite old warnings or mileage. Raw captures
-and review history remain intact. If new capture evidence combines overlapping
+Existing signal-only gaps with saved recovery evidence also move into signal
+history. Raw captures and recorded mileage stay intact. If new capture evidence combines overlapping
 warnings, their original IDs, times and reasons are retained in the audit history.
 Rejected implausible GPS points no longer replace the last trusted position.
 Repeated native intervals within one continuous period without a reliable
@@ -61,8 +63,8 @@ distance is never invented to fill a warning.
 
 Version 0.1.3 keeps isolated GPS spikes in the capture log. If a good reading
 returns within 30 seconds, recording continues from the last trusted position.
-A sustained loss of reliable readings, an explicit recorder interruption, or a
-shift ending before recovery still appears in GPS review. After sustained jumps,
+A shift ending before recovery and explicit recorder interruptions still appear
+in GPS review. After sustained jumps,
 two consistent fixes establish a fresh position without adding miles across the
 outage. The new rule applies to newly captured readings.
 
@@ -136,7 +138,7 @@ PDF/CSV reports remain available but do not replace the full capture history.
 
 ## Optional support
 
-The public Android test build shows **Buy Me a Coffee** near the top of
+The direct-download Android app shows **Buy Me a Coffee** near the top of
 **Settings**. It opens [KC's support page](https://buymeacoffee.com/run4ourfun)
 in the phone's browser without sending trip information. No features are gated
 by payment.
@@ -156,8 +158,9 @@ records. Import that backup after installation. Production signing is separate.
 
 ## Release status
 
-This is a review build. Automated test results, actual native build outcomes,
-and uncompleted physical-device acceptance checks are recorded separately in
+The signed Android APK is distributed through
+[GitHub Releases](https://github.com/kcmrshll9-ux/Miles-by-KC/releases).
+Earlier test evidence and outstanding physical-device checks are described in
 [MOBILE_TEST_REPORT.md](../docs/MOBILE_TEST_REPORT.md). Store enrollment,
 signing, public privacy/support URLs and any required closed testing remain
 release gates; see [MOBILE_RELEASE.md](../docs/MOBILE_RELEASE.md).

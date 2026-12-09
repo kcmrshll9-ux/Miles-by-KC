@@ -145,7 +145,7 @@ class MileageTrackingService : Service(), LocationListener {
         val last = spool.value("last_fix_ms")?.toLongOrNull()
         val text = when {
             last == null -> "Waiting for location · Stop after parking"
-            System.currentTimeMillis() - last > NativeSpool.GAP_MS -> "No recent location fix · Review missing mileage"
+            System.currentTimeMillis() - last > NativeSpool.GAP_MS -> "Waiting for GPS signal"
             else -> "Recording mileage · Stop after parking"
         }
         return Notification.Builder(this, CHANNEL)

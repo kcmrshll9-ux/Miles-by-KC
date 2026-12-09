@@ -100,6 +100,15 @@ abstract class MileageController extends ChangeNotifier {
       .length;
   List<MileageGap> get openGaps =>
       gaps.where((gap) => gap.isOpen).toList(growable: false);
+  List<MileageGap> get gapsForReview {
+    final completed = {
+      for (final trip in trips)
+        if (!trip.isActive && !trip.isDeleted) trip.id,
+    };
+    return gaps
+        .where((gap) => gap.isOpen && completed.contains(gap.tripId))
+        .toList(growable: false);
+  }
 
   Future<void> refresh();
   Future<bool> requestTrackingPermission();

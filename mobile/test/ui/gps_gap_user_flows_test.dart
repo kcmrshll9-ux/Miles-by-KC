@@ -58,6 +58,90 @@ Finder intervalButtons() => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('an active signal loss can recover while its map is open', (
+    tester,
+  ) async {
+    final controller = FakeMileageController()
+      ..records = [sampleTrip(id: 'active', active: true, gaps: 1)]
+      ..gapRecords = gapFixture('active', count: 1);
+    await openApp(tester, controller);
+    await tab(tester, 'Trips');
+    expect(find.byKey(const Key('gps-gap-summary')), findsNothing);
+    expect(find.byKey(const Key('trip-gaps-active')), findsNothing);
+    await tapVisible(tester, find.text('GPS signal map'));
+    expect(find.text('Shift in progress'), findsOneWidget);
+    final pending = controller.gaps.single;
+    controller.gapRecords = [
+      MileageGap.fromJson({
+        ...pending.toJson(),
+        'status': GapStatus.recovered.name,
+      }),
+    ];
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('GPS signal recovered'), findsOneWidget);
+    expect(find.text('Edit affected trip'), findsNothing);
+    expect(controller.locationRequests, [pending.id, pending.id]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recovered intervals share a trip map without a repair task', (
+    tester,
+  ) async {
+    final trip = sampleTrip(id: 'signal', source: TripSource.gps);
+    final controller = FakeMileageController()
+      ..records = [trip]
+      ..gapRecords = [
+        for (final gap in gapFixture(trip.id, count: 2))
+          MileageGap.fromJson({
+            ...gap.toJson(),
+            'status': GapStatus.recovered.name,
+          }),
+      ];
+    final first = controller.gaps.first;
+    GpsPoint fix(String id, DateTime time, double latitude) => GpsPoint(
+      id: id,
+      tripId: trip.id,
+      capturedAt: time,
+      latitude: latitude,
+      longitude: -119.75,
+      accuracyMeters: 8,
+    );
+    controller.locations[first.id] = (
+      before: fix('lost', first.startedAt, 36.24),
+      after: fix('resumed', first.endedAt!, 36.25),
+    );
+    await openApp(tester, controller);
+    await tab(tester, 'Trips');
+    expect(find.byKey(const Key('gps-gap-summary')), findsNothing);
+    expect(controller.reviewCount, 0);
+    expect(controller.locationRequests, isEmpty);
+
+    await tapVisible(tester, find.text('GPS signal map'));
+    expect(find.text('GPS signal recovered'), findsOneWidget);
+    expect(find.byKey(const Key('gap-map-before')), findsOneWidget);
+    expect(find.byKey(const Key('gap-map-after')), findsOneWidget);
+    expect(find.text('Interval 1 of 2'), findsOneWidget);
+    expect(find.text('Edit affected trip'), findsNothing);
+    expect(find.text('Checked · dismiss gap'), findsNothing);
+    expect(controller.openedMapPoint, isNull);
+
+    await tapVisible(tester, find.byKey(const Key('signal-map-interval-next')));
+    expect(find.text('Interval 2 of 2'), findsOneWidget);
+    expect(find.byKey(const Key('gap-map-before')), findsNothing);
+    expect(
+      find.textContaining('No reliable location was saved on or before'),
+      findsOneWidget,
+    );
+    expect(controller.locationRequests, [first.id, controller.gaps.last.id]);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(controller.records.single.miles, trip.miles);
+    expect(controller.openGaps, isEmpty);
+    expect(controller.lastReview, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an interval explains where tracking stopped and resumed and how to verify mileage', (tester) async {
     final controller = FakeMileageController()
       ..records = [gapTrip('route', count: 1)]
