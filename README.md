@@ -14,12 +14,14 @@ Record your shifts with GPS and turn reviewed trips into PDF or CSV mileage repo
 </p>
 
 <p align="center">
-  <a href="docs/images/track.png"><img src="docs/images/track.png" width="220" alt="Track screen during a sample shift, with recorded mileage and the End shift button"></a>
+  <a href="docs/images/track.png"><img src="docs/images/track.png" width="220" alt="Track screen ready to record, with the Start shift button and current GPS status"></a>
   <a href="docs/images/signal-map.png"><img src="docs/images/signal-map.png" width="220" alt="One street map with pin A at the last reliable GPS fix and pin B where the signal returned"></a>
   <a href="docs/images/reports.png"><img src="docs/images/reports.png" width="220" alt="Reports screen showing a sample date range and reviewed business mileage"></a>
 </p>
 
-<p align="center"><em>Track, GPS signal map, and Reports with sample trips. Select a screen for a closer look.</em></p>
+<p align="center"><em>Track, GPS signal map, and Reports, captured on Android with sample trips.</em><br>
+  <a href="docs/images/trips.png">View the trip log</a> &nbsp;·&nbsp; <a href="docs/images/settings.png">View driver and vehicle settings</a>
+</p>
 
 ## Install on Android
 
@@ -30,7 +32,7 @@ Already using **Miles by KC Test**? The release installs alongside the test app.
 ## Record your first shift
 
 1. **Start while parked.** In **Track**, tap **Start shift → Allow tracking**. Grant precise location and allow the tracking notification if Android asks. The notification shows that recording is active while you use another app.
-2. **End and review the drive.** Tap **End shift**, then **Review or edit** on the trip. Choose a category, enter where you drove and why, check **I verified this trip**, and tap **Save review**. Reviewed business trips count toward your business mileage. [See the trip log](docs/images/trips.png).
+2. **End and review the drive.** Tap **End shift**, then **Review or edit** on the trip. Choose a category, enter where you drove and why, check **I verified this trip**, and tap **Save review**. Reviewed business trips count toward your business mileage.
 3. **Export your records.** In **Reports**, choose a **Period** and tap **Share PDF report** for a readable summary or **Share CSV spreadsheet** to work with the entries in a spreadsheet. To move the journal to another phone, use **Export full backup**.
 
 If you have the vehicle’s starting and ending odometer readings for a drive, you can also enter it from **Trips → Add an odometer trip**.
