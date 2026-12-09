@@ -102,6 +102,27 @@ jobs:
           path: ${{ runner.temp }}/miles-by-kc-test.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Build the unsigned direct-download release APK for offline signing
+        working-directory: mobile
+        env:
+          ANDROID_UPLOAD_KEYSTORE: ''
+        run: |
+          flutter build apk --release --dart-define=DISTRIBUTION=direct --dart-define=MILEAGE_SUPPORT_ENABLED=true
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          unzip -tq "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$apksigner"
+          if "$apksigner" verify "$apk"; then
+            echo "::error::The direct-download release APK was already signed."
+            exit 1
+          fi
+          cp "$apk" "$RUNNER_TEMP/miles-by-kc-direct-unsigned.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: miles-by-kc-android-direct-unsigned-apk
+          path: ${{ runner.temp }}/miles-by-kc-direct-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Build the unsigned store bundle
         working-directory: mobile
         run: flutter build appbundle --release --obfuscate --split-debug-info=build/private-symbols/android --dart-define=DISTRIBUTION=store --dart-define=MILEAGE_SUPPORT_ENABLED=false
@@ -110,11 +131,6 @@ jobs:
           name: miles-by-kc-android-unsigned-aab
           path: mobile/build/app/outputs/bundle/release/*.aab
           if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: private-android-debug-symbols
-          path: mobile/build/private-symbols/android/
           retention-days: 14
       - name: Build both native test phases before starting the emulator
         run: python3 scripts/run_native_smoke.py android --prepare-android-apks
@@ -177,11 +193,6 @@ jobs:
             ${{ runner.temp }}/miles-by-kc-ios-simulator.zip
             ${{ runner.temp }}/miles-by-kc-ios-unsigned.zip
           if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: private-ios-debug-symbols
-          path: mobile/build/private-symbols/ios/
           retention-days: 14
       - name: Native recording and process recovery on iPhone simulator
         run: python3 scripts/run_native_smoke.py ios

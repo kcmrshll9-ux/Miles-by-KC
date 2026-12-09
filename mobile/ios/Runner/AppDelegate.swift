@@ -174,7 +174,7 @@ private final class MilesNativeSpool {
         let uncoveredStart = max(start, covered)
         if end - uncoveredStart > trackingGapMilliseconds {
             try event(session: session, name: "gap", timestamp: end,
-                      message: "Location was not measured during this interval. Verify the trip against vehicle records.", gapStart: uncoveredStart, gapEnd: end)
+                      message: "GPS readings were unavailable during this interval.", gapStart: uncoveredStart, gapEnd: end)
             try put("gap_recorded_through", String(end))
         }
     }
@@ -358,7 +358,7 @@ private final class MilesNativeTracker: NSObject, CLLocationManagerDelegate {
         let segment = Int64(try store.value("segment_started_ms") ?? "") ?? nowMilliseconds()
         let stale = running && nowMilliseconds() - (last ?? segment) > trackingGapMilliseconds
         let savedReason = try store.value("reason")
-        let reason = runtimeError ?? savedReason ?? (stale ? "No recent GPS fix. Missing mileage must be reviewed." : nil)
+        let reason = runtimeError ?? savedReason ?? (stale ? "Waiting for GPS signal. Recording resumes automatically when the signal returns." : nil)
         return ["platform": "ios", "permission": permission,
             "precise": manager.accuracyAuthorization == .fullAccuracy,
             "locationEnabled": CLLocationManager.locationServicesEnabled(), "running": running,
@@ -446,7 +446,7 @@ private final class MilesNativeTracker: NSObject, CLLocationManagerDelegate {
         guard running else { return }
         if let locationError = error as? CLError, locationError.code == .locationUnknown {
             // Transient loss is visible now and becomes a durable gap at the next fix or Stop.
-            runtimeError = "GPS is temporarily unavailable. Missing mileage must be reviewed."
+            runtimeError = "Waiting for GPS signal. Recording resumes automatically when the signal returns."
         } else {
             interrupt(name: "location_unavailable", reason: "Location recording stopped: \(error.localizedDescription). Explicitly resume after resolving it.")
         }

@@ -1,9 +1,67 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:sqflite/sqflite.dart' as sql;
 import 'mileage_models.dart';
+
+const _missingFixes = 'No reliable GPS measurements during this interval.';
+const _nativeSignalLoss = 'Capture interruption: gap.';
+const _mixedInterruption =
+    'GPS was interrupted or unavailable. Verify the whole interval.';
+
+bool _signalReason(String reason) =>
+    reason == _missingFixes || reason == _nativeSignalLoss;
+
+bool _acceptedFix(Map<String, Object?> record, Map<String, Object?> result) {
+  final accuracy = record['accuracyMeters'];
+  return record['type'] == 'fix' &&
+      result['committed'] == true &&
+      result['ignoredReason'] == null &&
+      accuracy is num &&
+      accuracy <= maximumGpsAccuracyMeters;
+}
+
+// Older records sometimes combined a native gap and an elapsed-time warning
+// under a generic reason. Consult the capture evidence before classifying them.
+class _SignalEvidence {
+  final fixes = SplayTreeMap<int, bool>();
+  final signalEvents = SplayTreeMap<int, bool>();
+  final interruptions = SplayTreeMap<int, bool>();
+
+  void add(Map<String, Object?> record, Map<String, Object?> result) {
+    final at = record['timestampMs'] as int;
+    if (_acceptedFix(record, result)) {
+      fixes[at] = true;
+    } else if (record['type'] == 'event' && result['ignoredReason'] == null) {
+      final event = record['event'];
+      if (event == 'gap') {
+        signalEvents[at] = true;
+      } else if (event != 'started' && event != 'stopped') {
+        interruptions[at] = true;
+      }
+    }
+  }
+
+  int? recoveryTime(DateTime start, DateTime? end, String reason) {
+    if (end == null ||
+        (!_signalReason(reason) && reason != _mixedInterruption)) {
+      return null;
+    }
+    final before = fixes.lastKeyBefore(start.millisecondsSinceEpoch + 1);
+    if (before == null) return null;
+    final after = fixes.firstKeyAfter(
+      math.max(before, end.millisecondsSinceEpoch - 1),
+    );
+    if (after == null) return null;
+    final interruption = interruptions.firstKeyAfter(before - 1);
+    if (interruption != null && interruption <= after) return null;
+    if (reason != _mixedInterruption) return after;
+    final signal = signalEvents.firstKeyAfter(before - 1);
+    return signal != null && signal <= after ? after : null;
+  }
+}
 
 /// SQLite is the authority. Notifications and native acknowledgements happen
 /// only after the transaction containing both raw evidence and changes commits.
@@ -66,7 +124,10 @@ class MileageStore {
     );
     final store = MileageStore._(database, now ?? DateTime.now);
     try {
-      await database.transaction(store._repairLegacyReviewEvidence);
+      await database.transaction((tx) async {
+        await store._repairLegacyReviewEvidence(tx);
+        await store._recoverLegacySignalLoss(tx);
+      });
       return store;
     } catch (_) {
       await store.close();
@@ -88,6 +149,86 @@ class MileageStore {
       final after = await _applyGapReview(tx, before);
       await _saveTrip(tx, after);
       await _audit(tx, 'correction_gaps_reopened', before: before, after: after);
+    }
+    await tx.insert('settings', {'key': marker, 'json': 'true'});
+  }
+
+  Future<_SignalEvidence> _signalEvidence(
+    sql.DatabaseExecutor tx,
+    String tripId,
+  ) async {
+    final evidence = _SignalEvidence();
+    var lastTime = 0, lastRow = 0;
+    while (true) {
+      final page = await tx.rawQuery(
+        'SELECT captured_at, rowid AS seq, json, result FROM native_records '
+        'WHERE trip_id = ? AND (captured_at, rowid) > (?, ?) '
+        'ORDER BY captured_at, rowid LIMIT 512',
+        [tripId, lastTime, lastRow],
+      );
+      for (final row in page) {
+        evidence.add(
+          _decode(row['json'] as String),
+          _decode(row['result'] as String),
+        );
+      }
+      if (page.length < 512) return evidence;
+      lastTime = page.last['captured_at'] as int;
+      lastRow = page.last['seq'] as int;
+    }
+  }
+
+  static MileageGap _recoverFromEvidence(
+    MileageGap gap,
+    _SignalEvidence evidence,
+  ) {
+    if (!gap.isOpen ||
+        evidence.recoveryTime(gap.startedAt, gap.endedAt, gap.reason) == null) {
+      return gap;
+    }
+    return MileageGap.fromJson({
+      ...gap.toJson(),
+      'status': GapStatus.recovered.name,
+    });
+  }
+
+  Future<void> _recoverLegacySignalLoss(sql.Transaction tx) async {
+    const marker = 'recoveredSignalLossV1';
+    if ((await tx.query(
+      'settings',
+      where: 'key = ?',
+      whereArgs: [marker],
+    )).isNotEmpty) {
+      return;
+    }
+    final rows = await tx.rawQuery(
+      'SELECT DISTINCT trip_id FROM gaps WHERE status = ?',
+      [GapStatus.open.name],
+    );
+    for (final row in rows) {
+      final trip = (await _trip(tx, row['trip_id'] as String))!;
+      if (trip.source != TripSource.gps) continue;
+      final evidence = await _signalEvidence(tx, trip.id);
+      var changed = false;
+      var open = 0;
+      for (final gap in await _gaps(tx, tripId: trip.id)) {
+        final next = _recoverFromEvidence(gap, evidence);
+        if (next != gap) {
+          await _saveGap(tx, next);
+          changed = true;
+        }
+        if (next.isOpen) open++;
+      }
+      if (changed) {
+        final after = trip.withValues({'unresolvedGapCount': open});
+        await _saveTrip(tx, after);
+        await _audit(
+          tx,
+          'signal_recovery_recognized',
+          before: trip,
+          after: after,
+        );
+      }
     }
     await tx.insert('settings', {'key': marker, 'json': 'true'});
   }
@@ -348,12 +489,18 @@ class MileageStore {
         lastFix,
         at,
         'GPS was unavailable before the trip ended.',
+        startsAtFix: lastMs != null,
       );
     } else if (state['pendingJumpMs'] != null && !lastFix.isAfter(at)) {
       // Recording ended before another accepted position confirmed recovery.
       await _addGap(
-        tx, trip, lastFix, at, 'The trip ended before GPS recovered from a location jump.',
+        tx,
+        trip,
+        lastFix,
+        at,
+        'The trip ended before GPS recovered from a location jump.',
         force: true,
+        startsAtFix: lastMs != null,
       );
     }
     if (lastFix.isAfter(at)) {
@@ -571,8 +718,15 @@ class MileageStore {
 
   Future<Trip> _applyGapReview(sql.DatabaseExecutor tx, Trip trip) async {
     var open = 0;
+    _SignalEvidence? evidence;
     for (final gap in await _gaps(tx, tripId: trip.id)) {
-      final next = gap.forReview(trip);
+      var next = gap.forReview(trip);
+      if (gap.status == GapStatus.resolved &&
+          next.isOpen &&
+          (_signalReason(gap.reason) || gap.reason == _mixedInterruption)) {
+        evidence ??= await _signalEvidence(tx, trip.id);
+        next = _recoverFromEvidence(next, evidence);
+      }
       if (next != gap) await _saveGap(tx, next);
       if (next.isOpen) open++;
     }
@@ -703,16 +857,8 @@ class MileageStore {
       );
       for (final row in rows) {
         final result = _decode(row['result'] as String);
-        if (result['committed'] != true || result['ignoredReason'] != null) {
-          continue;
-        }
         final record = _decode(row['json'] as String);
-        final accuracy = record['accuracyMeters'];
-        if (record['type'] != 'fix' ||
-            accuracy is! num ||
-            accuracy > maximumGpsAccuracyMeters) {
-          continue;
-        }
+        if (!_acceptedFix(record, result)) continue;
         return GpsPoint(
           id: record['id'] as String,
           tripId: tripId,
@@ -721,7 +867,7 @@ class MileageStore {
           ),
           latitude: (record['latitude'] as num).toDouble(),
           longitude: (record['longitude'] as num).toDouble(),
-          accuracyMeters: accuracy.toDouble(),
+          accuracyMeters: (record['accuracyMeters'] as num).toDouble(),
         );
       }
       if (rows.length < pageSize) return null;
@@ -751,22 +897,43 @@ class MileageStore {
     DateTime? end,
     String reason, {
     bool force = false,
+    bool startsAtFix = false,
+    int? recoveryFixMs,
   }) async {
     if (start.isBefore(trip.startedAt)) start = trip.startedAt;
     if (end != null && end.isBefore(start)) end = start;
     if (!force && end != null && end.difference(start) <= maximumGpsGap) {
       return false;
     }
-    final existing = await _gaps(tx, tripId: trip.id);
-    final overlapping = existing
-        .where(
-          (g) =>
-              g.isOpen &&
-              (end == null || !g.startedAt.isAfter(end)) &&
-              (g.endedAt == null || !g.endedAt!.isBefore(start)),
-        )
-        .toList();
+    final overlapping = <MileageGap>[];
+    for (final gap in await _gaps(tx, tripId: trip.id)) {
+      final recovered = gap.status == GapStatus.recovered;
+      if (!gap.isOpen && !recovered) continue;
+      final gapEnd = gap.endedAt;
+      if (end != null && gap.startedAt.isAfter(end)) continue;
+      if (gapEnd != null && gapEnd.isBefore(start)) continue;
+      // A late native event for the same dropout keeps its original history.
+      if (recovered &&
+          _signalReason(reason) &&
+          !gap.startedAt.isAfter(start) &&
+          end != null &&
+          gapEnd != null &&
+          !gapEnd.isBefore(end)) {
+        return false;
+      }
+      // Two loss intervals may meet at a reliable fix without overlapping.
+      if (recovered && (gapEnd == start || gap.startedAt == end)) continue;
+      if (startsAtFix &&
+          gap.startedAt.isBefore(start) &&
+          gapEnd == start &&
+          end != start) {
+        continue;
+      }
+      overlapping.add(gap);
+    }
+    var recovered = recoveryFixMs != null;
     final now = _now().toUtc();
+    final proposedStart = start, proposedEnd = end;
     MileageGap? mergedGap;
     if (overlapping.isEmpty) {
       await _saveGap(
@@ -777,6 +944,7 @@ class MileageStore {
           startedAt: start,
           endedAt: end,
           reason: reason,
+          status: recovered ? GapStatus.recovered : GapStatus.open,
           createdAt: now,
         ),
       );
@@ -790,14 +958,32 @@ class MileageStore {
           end = gap.endedAt;
         }
       }
+      // Keep the actionable cause when a recorder failure and a signal gap
+      // overlap. Later recovery must never hide a permission or storage issue.
+      final causes = [reason, ...overlapping.map((g) => g.reason)];
+      final mergedReason = causes.firstWhere(
+        (cause) => !_signalReason(cause),
+        orElse: () =>
+            causes.every((cause) => cause == reason) ? reason : _missingFixes,
+      );
+      if (recovered &&
+          (mergedReason == _mixedInterruption ||
+              proposedStart != start ||
+              proposedEnd != end)) {
+        final evidence = await _signalEvidence(tx, trip.id);
+        // _ingestFix writes the corroborating raw fix later in this transaction.
+        evidence.fixes[recoveryFixMs] = true;
+        recovered = evidence.recoveryTime(start, end, mergedReason) != null;
+      } else {
+        recovered = recovered && _signalReason(mergedReason);
+      }
       mergedGap = MileageGap(
         id: first.id,
         tripId: trip.id,
         startedAt: start,
         endedAt: end,
-        reason: first.reason == reason
-            ? reason
-            : 'GPS was interrupted or unavailable. Verify the whole interval.',
+        reason: mergedReason,
+        status: recovered ? GapStatus.recovered : GapStatus.open,
         createdAt: first.createdAt,
       );
       await _saveGap(tx, mergedGap);
@@ -1114,6 +1300,13 @@ class MileageStore {
       if (!historical && trustedBoundary.isBefore(start)) {
         start = trustedBoundary;
       }
+      int? recoveryFixMs;
+      var startsAtFix = lastAcceptedMs != null && start == trustedBoundary;
+      if (historical && event == 'gap') {
+        final evidence = await _signalEvidence(tx, trip.id);
+        recoveryFixMs = evidence.recoveryTime(start, end, _nativeSignalLoss);
+        startsAtFix = evidence.fixes.containsKey(start.millisecondsSinceEpoch);
+      }
       final added = await _addGap(
         tx,
         trip,
@@ -1121,6 +1314,8 @@ class MileageStore {
         end,
         'Capture interruption: $event.',
         force: true,
+        startsAtFix: startsAtFix,
+        recoveryFixMs: recoveryFixMs,
       );
       if (!historical) {
         // A delayed historical warning must not erase a recovered anchor.
@@ -1229,16 +1424,28 @@ class MileageStore {
     final elapsed = at.difference(previous);
     var gapAdded = false, step = 0.0, retainAnchor = false;
     final pendingJumpMs = state['pendingJumpMs'] as int?;
-    if (elapsed > maximumGpsGap) {
+    if (elapsed > maximumGpsGap || interruptedMs != null) {
+      final stillJumping =
+          pendingJumpMs != null &&
+          !await _confirmsNewAnchor(
+            tx,
+            trip.id,
+            pendingJumpMs,
+            ms,
+            latitude,
+            longitude,
+          );
       gapAdded = await _addGap(
         tx,
         trip,
         previous,
         at,
-        'No reliable GPS measurements during this interval.',
+        _missingFixes,
+        startsAtFix: previousMs != null,
+        force: interruptedMs != null,
+        recoveryFixMs: previousMs != null && !stillJumping ? ms : null,
       );
-      if (pendingJumpMs != null &&
-          !await _confirmsNewAnchor(tx, trip.id, pendingJumpMs, ms, latitude, longitude)) {
+      if (stillJumping) {
         state['pendingJumpMs'] = math.max(pendingJumpMs, ms);
         await _saveState(tx, trip.id, state);
         return IngestResult(ignoredReason: 'implausible_jump', gapAdded: gapAdded);
@@ -1600,25 +1807,48 @@ class MileageStore {
         throw const MileageException('A capture refers to a missing trip.');
       }
     }
-    // Older backups may retain a gap resolution after its correction was removed.
-    // Normalize before conflict comparisons so importing the same file is idempotent.
+    // Normalize older review decisions before conflict comparisons so importing
+    // the same backup remains idempotent, including after an in-place upgrade.
     final tripsById = {for (final trip in trips) trip.id: trip};
-    final reopened = <String, int>{};
+    final evidence = <String, _SignalEvidence>{};
+    for (final gap in gaps) {
+      if (tripsById[gap.tripId]!.source == TripSource.gps &&
+          (gap.isOpen || gap.status == GapStatus.resolved) &&
+          (_signalReason(gap.reason) || gap.reason == _mixedInterruption)) {
+        evidence.putIfAbsent(gap.tripId, _SignalEvidence.new);
+      }
+    }
+    for (final entry in records) {
+      final record = entry['record'] as Map<String, Object?>;
+      evidence[record['sessionId']]?.add(
+        record,
+        entry['result'] as Map<String, Object?>,
+      );
+    }
+    final countChanges = <String, int>{};
+    final withdrawn = <String>{};
     for (var i = 0; i < gaps.length; i++) {
       final gap = gaps[i];
-      if (gap.status != GapStatus.resolved) continue;
-      final next = gap.forReview(tripsById[gap.tripId]!);
-      if (!next.isOpen) continue;
+      var next = gap;
+      if (gap.status == GapStatus.resolved) {
+        next = gap.forReview(tripsById[gap.tripId]!);
+        if (next.isOpen) withdrawn.add(gap.tripId);
+      }
+      final saved = evidence[gap.tripId];
+      if (saved != null) next = _recoverFromEvidence(next, saved);
       gaps[i] = next;
-      reopened.update(gap.tripId, (count) => count + 1, ifAbsent: () => 1);
+      if (next.isOpen != gap.isOpen) {
+        countChanges[gap.tripId] =
+            (countChanges[gap.tripId] ?? 0) + (next.isOpen ? 1 : -1);
+      }
     }
     for (var i = 0; i < trips.length; i++) {
       final trip = trips[i];
-      final count = reopened[trip.id];
-      if (count != null) {
+      final change = countChanges[trip.id] ?? 0;
+      if (change != 0 || withdrawn.contains(trip.id)) {
         trips[i] = trip.withValues({
-          'unresolvedGapCount': trip.unresolvedGapCount + count,
-          'reviewed': false,
+          'unresolvedGapCount': trip.unresolvedGapCount + change,
+          'reviewed': trip.reviewed && !withdrawn.contains(trip.id),
         });
       }
     }

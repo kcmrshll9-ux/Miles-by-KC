@@ -120,7 +120,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'When you tap “Open in Google Maps” in a GPS gap, Google Maps receives the coordinates of the point you choose.',
+                'Opening the street map requests tiles from OpenStreetMap for the area you view. Your GPS pins are drawn on your phone. Tapping “Open in Google Maps” sends the coordinates of that point to Google Maps.',
                 style: TextStyle(height: 1.5),
               ),
               const SizedBox(height: 16),
@@ -341,7 +341,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'Miles by KC',
-                  applicationVersion: '0.1.5',
+                  applicationVersion: '0.1.6',
                 ),
                 icon: const Icon(Icons.description_outlined),
                 label: const Text('Open-source licenses'),

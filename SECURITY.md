@@ -74,6 +74,6 @@ runtime corruption recovery. Keep independent backups, and require a supported
 non-deleting writable handler plus Android fault-injection evidence before making
 a stronger preservation claim.
 
-The repository is private. Additional GitHub rules/settings are effective only
-after their save is verified; see the release status for pending account steps.
+The [main branch rules](https://github.com/kcmrshll9-ux/Miles-by-KC/rules)
+govern contributions. KC is the code owner for all paths.
 No document or passing automated test implies Google Play or App Store approval.

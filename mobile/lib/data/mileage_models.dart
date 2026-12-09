@@ -46,7 +46,7 @@ extension TripSourceLabel on TripSource {
   String get label => displayName;
 }
 
-enum GapStatus { open, dismissed, resolved }
+enum GapStatus { open, dismissed, resolved, recovered }
 
 String dateKey(DateTime value) =>
     '${value.year.toString().padLeft(4, '0')}-'

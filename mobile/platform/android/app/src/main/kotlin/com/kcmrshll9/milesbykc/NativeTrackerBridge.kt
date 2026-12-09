@@ -54,7 +54,7 @@ internal class NativeTrackerBridge(private val activity: Activity, messenger: Bi
             "sessionId" to session, "lastFixTimestampMs" to last,
             "lastAccuracyMeters" to spool.value("last_accuracy")?.toDoubleOrNull(),
             "lastSpeedMetersPerSecond" to spool.value("last_speed")?.toDoubleOrNull(),
-            "interruptionReason" to (MileageTrackingService.runtimeError ?: spool.value("reason") ?: if (stale) "No recent GPS fix. Missing mileage must be reviewed." else null),
+            "interruptionReason" to (MileageTrackingService.runtimeError ?: spool.value("reason") ?: if (stale) "Waiting for GPS signal. Recording resumes automatically when the signal returns." else null),
             "pendingCount" to spool.pendingCount(), "supportsBackground" to true,
             "requiresExplicitResume" to (session != null && !MileageTrackingService.running),
             "notificationsEnabled" to MileageTrackingService.notificationsEnabled(activity)

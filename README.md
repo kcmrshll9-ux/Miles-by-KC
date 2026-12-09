@@ -2,11 +2,9 @@
 
 **Business mileage & trip records**
 
-This private repository contains the app source and Android release materials.
-The native app lives in [mobile/](mobile/README.md). The
-[downloads folder](downloads/README.md) contains installation instructions,
-release notes, previews, and the historical publishing tools. Android users can
-download versioned installers from the [public releases page](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases).
+This repository contains the app source and Android release materials.
+The native app lives in [mobile/](mobile/README.md). Download the signed Android
+installer from [GitHub Releases](https://github.com/kcmrshll9-ux/Miles-by-KC/releases).
 
 A phone-focused mileage log for independent rideshare drivers. Record a driving
 session, review its business purpose and route, enter vehicle-odometer trips when
@@ -20,17 +18,19 @@ see the [test evidence](docs/MOBILE_TEST_REPORT.md) and
 still needed before store distribution. It is not yet published on Google Play
 or the App Store.
 
-**[Download Miles by KC Test 0.1.3 for Android](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases/download/v0.1.3-test.4/Miles-by-KC-0.1.3-Android-test.apk)**
+**[Download Miles by KC 0.1.6 for Android](https://github.com/kcmrshll9-ux/Miles-by-KC/releases/download/v0.1.6/Miles-by-KC-0.1.6-Android.apk)** (Android 8.0 or newer).
 
-This direct APK supports Android 8.0 and newer. Version 0.1.3 filters isolated
-GPS spikes and flags sustained outages. The simulated drive with 117 isolated
-spikes finished with the expected mileage and zero gap alerts. Physical-phone
-road accuracy and locked-screen behavior still need field testing.
+When GPS returns during a drive, recording resumes automatically. Open the
+trip's **GPS signal map** to see the last reliable fix before the loss and the
+first one afterward. Only measured segments contribute GPS miles.
 
-These test builds use temporary signing keys. Save a full JSON backup before
-uninstalling an older version if you want to keep its trips. The optional
-**Buy Me a Coffee** button is under **Settings** in the direct-download build.
-[Release notes and checksum](https://github.com/kcmrshll9-ux/miles-by-kc-downloads/releases/tag/v0.1.3-test.4)
+Moving from **Miles by KC Test**? End the shift, open **Reports → Export full
+backup**, and save the JSON outside the app. Install the release alongside the
+test app, then use **Reports → Import a backup** and check your trips in the
+release. [Release notes and checksum](https://github.com/kcmrshll9-ux/Miles-by-KC/releases/tag/v0.1.6)
+
+To contribute, fork the repository and open a pull request against `main`.
+Changes from contributors require approval from KC (`@kcmrshll9-ux`).
 
 **Existing browser version:** Android can suspend a browser when another app is open
 or the screen is locked. Keep this page visible for this version. A screen wake
@@ -212,8 +212,7 @@ Miles by KC is an independent project and is not affiliated with Uber or the IRS
 The owner selected this public name; it has not received comprehensive trademark
 clearance. Review the final name, icon and store listing before public release.
 The original project source is proprietary; see [COPYRIGHT.md](COPYRIGHT.md).
-Third-party dependencies keep their own licenses. A private repository and
-copyright notice do not make distributed binaries impossible to reverse engineer.
+Third-party dependencies keep their own licenses.
 
 [☕ Buy Me a Coffee](https://buymeacoffee.com/run4ourfun) — optional support for
 development; all current app features remain available.

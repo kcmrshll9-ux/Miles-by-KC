@@ -1,6 +1,6 @@
 # Miles by KC — native app privacy policy draft
 
-Last updated: November 23, 2026. Scope: the Android and iPhone application in
+Last updated: December 9, 2026. Scope: the Android and iPhone application in
 `mobile/`. The separately operated Python/browser version has its own data
 description in [PRIVACY.md](PRIVACY.md).
 
@@ -44,8 +44,10 @@ and where to share or save them using the system sheet or file picker. A chosen
 email, storage or messaging app may upload the exported file under that
 service's terms. Exported copies are outside this app's control.
 
-GPS gap details are read on your phone. Tapping **Open in Google Maps**
-sends the selected point’s latitude and longitude to Google Maps.
+When you open the GPS street map, the app requests map tiles for the area in
+view from OpenStreetMap. The tile service receives the requested map area and
+your IP address. The app draws the recorded positions on your phone. Tapping
+**Open in Google Maps** shares the selected point with Google Maps.
 
 A direct-distribution version may show an optional Buy Me a Coffee link. It
 opens `https://buymeacoffee.com/run4ourfun` in an external browser. No mileage

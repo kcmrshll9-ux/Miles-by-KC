@@ -1,12 +1,12 @@
 # Native release requirements and current limits
 
-Last reviewed November 15, 2026 UTC. This repository contains Android/iPhone source,
+Last reviewed December 9, 2026. This repository contains Android/iPhone source,
 test coverage, build automation and review documentation. A source commit is
 not itself a tested, signed or published store release.
 
 ## GitHub protection
 
-The repository is private. The original source has a copyright/all-rights-reserved
+The original source has a copyright/all-rights-reserved
 notice, CODEOWNERS, a security policy, a dependency-update configuration, pinned
 workflow actions, read-only workflow permissions and a narrow repository hygiene
 check for credentials and personal data. Build outputs and signing credentials
@@ -18,8 +18,8 @@ observation supersedes the earlier pending owner-verification note. The ruleset
 requires pull requests, conversation resolution, up-to-date branches, and all
 four checks: `regression`, `Native data and user flows`, `Android APK and unsigned
 AAB`, and `iPhone simulator and unsigned device build`. It blocks branch deletion
-and force pushes and has no bypass actors. The single-owner rule uses zero
-required external approvals so the owner is not locked out of their own project.
+and force pushes. Contributor changes require approval from the code owner
+listed in `.github/CODEOWNERS`.
 
 Keep signing secrets in protected GitHub environments; do not store them in
 source, issues, chat, build logs or release artifacts. A private repository is
@@ -31,10 +31,12 @@ engineering. No claim of a complete security audit or trademark clearance is mad
 The **Native phone builds** workflow creates:
 
 - Android test APK: debug signed, separate `.dev` app identifier.
+- Android direct-download release APK: compiled in release mode for offline
+  signing. Only the signed, verified APK is attached to a GitHub Release.
 - Android release AAB: unsigned until the owner's upload-signing secrets exist.
 - iOS simulator app: usable in an appropriate Xcode simulator.
 - iOS device app: unsigned, not an installable App Store/TestFlight IPA.
-- Native test evidence and separate private symbol files.
+- Native test evidence.
 
 Download artifacts from the successful run for the exact commit being reviewed.
 Do not redistribute an unsigned bundle or debug build as a public production
