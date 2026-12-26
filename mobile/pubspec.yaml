@@ -13,7 +13,7 @@ dependencies:
   flutter_map: 8.4.0
   latlong2: 0.10.1
   sqflite: 2.4.6
-  pdf: 3.13.1
+  pdf: 3.14.0
   share_plus: 13.3.1
   cross_file: 0.3.5+5
   file_picker: 13.3.3
